@@ -14,7 +14,12 @@
      • probability     – 0–1: zda událost v daném průchodu vůbec nastane (losuje se jednou),
      • u at_day/window/after lze přidat when (podmínku v okamžiku spuštění) a else (co se stane, když neplatí).
    Náhoda je odvozená ze seedu průchodu – po obnovení stránky se nemění.
-   Stav: { v:2, t, phase, prep_ms, seed, sched{}, pending[], vars, done{}, fired{}, inbox[], log[], ended } */
+   Fáze (def.stages [{id,label}]): průběh scénáře po etapách; akce a události mohou mít stages:[…] (dostupné jen v nich),
+     efekt goto:'id' přepne fázi, podmínka {stage:'id'}.
+   Svět (katalog): def.roles [{id,label,kind:'subject'|'product'|'model'|'unit', fixed | filter | from:{role,path}, set:{pole:hodnota}}]
+     se obsadí při startu (náhodně podle seedu, ze snímku katalogu world); texty mohou obsahovat {role.pole};
+     podmínky {attr:{role,field}, eq|in|gte|lte|…}, {rel:{kind, from, to}}; efekt wset:{'role.pole': hodnota}.
+   Stav: { v:2, t, phase, stage, cast{}, wset{}, prep_ms, seed, sched{}, pending[], vars, done{}, fired{}, inbox[], log[], ended } */
 (function (root) {
   'use strict';
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -47,9 +52,16 @@
     if (c.started_by) { const d = st.started[c.started_by.action]; return d != null && d / H <= c.started_by.day_lte + 1e-9; }
     if (c.done_before) { const [a, b] = c.done_before, da = st.done[a], db = st.done[b] ?? st.started[b]; return da != null && (db == null || da <= db); }
     if (c.within) { const f = st.vars['t:' + c.within.from_flag], d = st.done[c.within.action]; return f != null && d != null && (d - f) / H <= c.within.days + 1e-9; }
-    if (c.var) {
-      const v = st.vars[c.var];
-      if ('eq' in c) return v === c.eq;
+    if (c.stage) return (st.stage || null) === c.stage;
+    if (c.attr) return cmp(attr(st, c.attr.role, c.attr.field), c);
+    if (c.rel) return relHolds(st, c.rel);
+    if (c.cast) return st.cast?.[c.cast] != null;
+    if (c.var) return cmp(st.vars[c.var], c);
+    return true;
+  }
+  function cmp(v, c) {
+    {
+      if ('eq' in c) return v === c.eq || (v != null && c.eq != null && typeof v !== typeof c.eq && String(v) === String(c.eq));
       if (c.in) return c.in.includes(v);
       if (c.has) return Array.isArray(v) && v.includes(c.has);
       if (c.has_all) return Array.isArray(v) && c.has_all.every(x => v.includes(x));
@@ -57,9 +69,90 @@
       if (c.contains_any) { const t = String(v || '').toLowerCase(); return c.contains_any.some(w => w && t.includes(String(w).toLowerCase())); }
       if ('gte' in c) return Number(v) >= c.gte;
       if ('lte' in c) return Number(v) <= c.lte;
+      if (c.empty) return v == null || v === '' || v === false || (Array.isArray(v) && !v.length);
       return v != null && v !== false && v !== '';
     }
-    return true;
+  }
+
+  // ---------- svět (snímek katalogu) ----------
+  // kontext: definice právě zpracovávaného scénáře (svět = def.world); nastavují ho veřejné funkce
+  const CTX = { def: null };
+  const W = () => CTX.def?.world || {};
+  function ent(w, kind, id) { const L = { subject: w.subjects, product: w.products, model: w.models, unit: w.units }[kind] || []; return L.find(x => x.id === id) || null; }
+  const sname = (w, id) => ent(w, 'subject', id)?.name;
+  // sloučená data entity: kus = druh produktu + výrobek + kus; výrobek = druh + výrobek
+  function merged(w, kind, id) {
+    const e = ent(w, kind, id); if (!e) return null;
+    if (kind === 'subject') return { ...(e.data || {}), name: e.name, typ: e.type, id };
+    if (kind === 'product') return { ...(e.data || {}), name: e.name, id };
+    const m = kind === 'unit' ? ent(w, 'model', e.model_id) : e, p = m ? ent(w, 'product', m.product_id) : null;
+    const base = { ...(p?.data || {}), ...(m?.data || {}), produkt: p?.name, vyrobce: sname(w, m?.manufacturer_id), vyrobek: m?.name, name: m?.name,
+      product_id: p?.id, model_id: m?.id, manufacturer_id: m?.manufacturer_id, id };
+    return kind === 'unit' ? { ...base, ...(e.data || {}), drzitel: sname(w, e.holder_id), holder_id: e.holder_id, name: `${m?.name || '?'}${e.data?.sn ? ' (' + e.data.sn + ')' : ''}` } : base;
+  }
+  function roleDef(def, id) { return (def.roles || []).find(r => r.id === id); }
+  function attr(st, role, field) {
+    const k = role + '.' + field; if (st.wset && k in st.wset) return st.wset[k];
+    const r = CTX.def ? roleDef(CTX.def, role) : null; if (r?.set && field in r.set) return r.set[field];
+    const id = st.cast?.[role]; if (id == null || !r) return undefined;
+    const m = merged(W(), r.kind, id); return m ? m[field] : undefined;
+  }
+  // vztah mezi obsazenými rolemi: {kind, from: role(subjekt), to: role} – u výrobku/kusu i přes výrobce („všechny ZP výrobce“)
+  function relHolds(st, q) {
+    const w = W(), from = st.cast?.[q.from], r = CTX.def ? roleDef(CTX.def, q.to) : null, to = st.cast?.[q.to];
+    if (from == null || to == null || !r) return false;
+    let model = null; if (r.kind === 'unit') model = ent(w, 'model', ent(w, 'unit', to)?.model_id); else if (r.kind === 'model') model = ent(w, 'model', to);
+    const kinds = w.config?.relation_kinds || [];
+    return (w.relations || []).some(x => x.subject_id === from && (!q.kind || x.kind === q.kind) && (
+      (x.target_kind === 'subject' && r.kind === 'subject' && x.target_id === to) ||
+      (model && x.target_kind === 'model' && x.target_id === model.id) ||
+      (model && x.target_kind === 'subject' && x.target_id === model.manufacturer_id && kinds.find(k => k.id === x.kind)?.covers_models && (!Array.isArray(x.data?.vyrobky) || x.data.vyrobky.includes(model.id)))));
+  }
+  // kandidáti pro roli
+  function candidates(def, st, r) {
+    const w = W(), L = { subject: w.subjects, product: w.products, model: w.models, unit: w.units }[r.kind] || [], f = r.filter || {};
+    return L.filter(x => {
+      if (r.kind === 'subject' && f.types?.length && !f.types.includes(x.type)) return false;
+      if (f.of && st.cast?.[f.of] != null) {          // patří k jiné roli: kus u subjektu / výrobek výrobce / výrobek druhu / kus výrobku
+        const o = roleDef(def, f.of), oid = st.cast[f.of];
+        if (r.kind === 'unit' && o?.kind === 'subject' && x.holder_id !== oid) return false;
+        if (r.kind === 'unit' && o?.kind === 'model' && x.model_id !== oid) return false;
+        if (r.kind === 'model' && o?.kind === 'subject' && x.manufacturer_id !== oid) return false;
+        if (r.kind === 'model' && o?.kind === 'product' && x.product_id !== oid) return false;
+        if (r.kind === 'unit' && o?.kind === 'product' && ent(w, 'model', x.model_id)?.product_id !== oid) return false;
+      }
+      const d = merged(w, r.kind, x.id) || {};
+      return (f.where || []).every(c => cmp(d[c.field], c));
+    }).map(x => x.id);
+  }
+  function castRoles(def, st) {
+    st.cast = st.cast || {};
+    for (const r of def.roles || []) {
+      if (st.cast[r.id] !== undefined) continue;
+      if (r.fixed) { st.cast[r.id] = ent(W(), r.kind, r.fixed) ? r.fixed : null; continue; }
+      if (r.from) {                                    // odvozená role: výrobek / druh / držitel / výrobce jiné role
+        const src = roleDef(def, r.from.role), sid = st.cast[r.from.role], m = sid != null && src ? merged(W(), src.kind, sid) : null;
+        st.cast[r.id] = m ? ({ model: m.model_id, product: m.product_id, holder: m.holder_id, manufacturer: m.manufacturer_id }[r.from.path] ?? null) : null; continue;
+      }
+      const c = candidates(def, st, r);
+      st.cast[r.id] = c.length ? c[Math.floor(rnd(st, 'role:' + r.id) * c.length)] : null;
+      if (!c.length) st.log.push({ t: st.t, kind: 'warn', text: `Role „${r.label || r.id}“ nemá v katalogu žádného kandidáta.` });
+    }
+  }
+  // text se zástupnými značkami {role.pole} / {role}
+  function fmtVal(st, role, field, v) {
+    if (v === true) return 'ano'; if (v === false) return 'ne'; if (v == null || v === '') return '—';
+    if (Array.isArray(v)) return v.map(x => typeof x === 'object' ? Object.values(x).join(' ') : x).join(', ');
+    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) { const [y, m, d] = v.split('-'); return `${+d}. ${+m}. ${y}`; }
+    if (typeof v === 'string' && /^s-/.test(v) && sname(W(), v)) return sname(W(), v);
+    return String(v);
+  }
+  function text(def, st, s) {
+    if (s == null || !st || !(def.roles || []).length) return s;
+    return String(s).replace(/\{([a-z0-9_]+)(?:\.([a-z0-9_]+))?\}/gi, (all, role, field) => {
+      if (!roleDef(def, role)) return all;
+      return fmtVal(st, role, field || 'name', attr(st, role, field || 'name'));
+    });
   }
 
   // ---------- kontrola definice ----------
@@ -100,6 +193,32 @@
       if (k === 'event' && typeof v === 'string' && !evIds.has(v)) err.push(`Podmínka odkazuje na neznámou událost „${v}“.`);
       if (typeof v === 'object') ref(v); } };
     acts.forEach(a => ref(a.when)); (def.events || []).forEach(e => ref(e.when)); (def.rules || []).forEach(r => { ref(r.ok); ref(r.only_if); });
+    // fáze
+    const stIds = new Set();
+    (def.stages || []).forEach((sg, i) => { if (!sg.id) err.push(`Fáze #${i + 1} nemá id.`); else if (stIds.has(sg.id)) err.push(`Fáze „${sg.id}“: id se opakuje.`); else stIds.add(sg.id); });
+    const roles = new Map(); (def.roles || []).forEach((r, i) => {
+      const w = `Role ${r.id || '#' + (i + 1)}`;
+      if (!r.id || !/^[a-z0-9_]+$/i.test(r.id)) err.push(`${w}: id smí obsahovat jen písmena bez diakritiky, číslice a podtržítko.`);
+      else if (roles.has(r.id)) err.push(`${w}: id se opakuje.`);
+      if (!['subject', 'product', 'model', 'unit'].includes(r.kind)) err.push(`${w}: neznámý druh (subject / product / model / unit).`);
+      if (r.from && !roles.has(r.from.role)) err.push(`${w}: odvozuje se z role „${r.from.role}“, která není definovaná před ní.`);
+      if (r.filter?.of && !roles.has(r.filter.of)) err.push(`${w}: „patří k“ odkazuje na roli „${r.filter.of}“, která není definovaná před ní.`);
+      if (r.fixed && def.world && !ent(def.world, r.kind, r.fixed)) err.push(`${w}: pevně zvolená položka „${r.fixed}“ v katalogu není (archivovaná nebo smazaná?).`);
+      if (r.id) roles.set(r.id, r);
+    });
+    walk([acts, def.events, def.rules, def.end_when], o => {
+      if (typeof o.goto === 'string' && !stIds.has(o.goto)) err.push(`Přepnutí do neznámé fáze „${o.goto}“.`);
+      if (Array.isArray(o.stages)) o.stages.forEach(x => { if (!stIds.has(x)) err.push(`Odkaz na neznámou fázi „${x}“.`); });
+      if (typeof o.stage === 'string' && !stIds.has(o.stage)) err.push(`Podmínka odkazuje na neznámou fázi „${o.stage}“.`);
+      if (o.attr && !roles.has(o.attr.role)) err.push(`Podmínka odkazuje na neznámou roli „${o.attr.role}“.`);
+      if (o.rel) [o.rel.from, o.rel.to].forEach(x => { if (!roles.has(x)) err.push(`Podmínka na vztah odkazuje na neznámou roli „${x}“.`); });
+      if (o.wset) Object.keys(o.wset).forEach(k => { if (!roles.has(k.split('.')[0])) err.push(`Změna údaje „${k}“: neznámá role.`); });
+    });
+    // zástupné značky {role.pole} v textech
+    const strs = []; const sw = o => { if (typeof o === 'string') strs.push(o); else if (o && typeof o === 'object') Object.values(o).forEach(sw); };
+    sw([def.messages, acts, def.intro, def.role, def.rules, def.outcomes]);
+    const bad = new Set(); strs.forEach(t => (t.match(/\{[a-z0-9_]+\.[a-z0-9_]+\}/gi) || []).forEach(m => { const r = m.slice(1).split('.')[0]; if (!roles.has(r)) bad.add(m); }));
+    bad.forEach(m => err.push(`Text obsahuje značku ${m}, ale taková role není.`));
     return err;
   }
 
@@ -108,7 +227,13 @@
   function setVars(st, set) { Object.entries(set || {}).forEach(([k, v]) => { if (v && !st.vars[k]) st.vars['t:' + k] = st.t; st.vars[k] = v; }); }
   // změna číselných ukazatelů: {rozpocet: -50000, pacienti: 3}
   function addVars(st, add) { Object.entries(add || {}).forEach(([k, v]) => { st.vars[k] = Math.round(((Number(st.vars[k]) || 0) + Number(v || 0)) * 1000) / 1000; }); }
-  function effects(def, st, b) { setVars(st, b.set); addVars(st, b.add); deliver(def, st, b.messages); }
+  function effects(def, st, b) {
+    setVars(st, b.set); addVars(st, b.add);
+    if (b.wset) Object.entries(b.wset).forEach(([k, v]) => { (st.wset = st.wset || {})[k] = v; });
+    if (b.goto && b.goto !== st.stage) { st.stage = b.goto; const sg = (def.stages || []).find(x => x.id === b.goto); st.log.push({ t: st.t, kind: 'stage', text: 'Fáze: ' + (sg?.label || b.goto) }); }
+    deliver(def, st, b.messages);
+  }
+  const inStage = (x, st) => !x.stages?.length || x.stages.includes(st.stage);
   const live = def => (def.time?.mode || 'step') === 'live';
   // naplánuje události s pevným časem / oknem (při startu) a „after“ (jakmile nastane kotva)
   function schedule(def, st) {
@@ -142,7 +267,7 @@
       schedule(def, st);
       if (def.end_when && st.phase === 'run' && test(def.end_when, st)) { st.ended = true; st.phase = 'end'; st.log.push({ t: st.t, kind: 'end', text: def.end_text || 'Simulace skončila.' }); return; }
       for (const e of def.events || []) {
-        if (st.fired[e.id] != null) continue;
+        if (st.fired[e.id] != null || !inStage(e, st)) continue;
         const s = st.sched[e.id];
         if (s === -1) continue;
         if (s != null) {
@@ -164,23 +289,24 @@
   }
 
   // ---------- průběh ----------
-  function start(def, seed) {
+  function start(def, seed) { CTX.def = def;
     const st = { v: 2, t: 0, phase: 'run', prep_ms: 0, seed: (seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0, sched: {}, pending: [], started: {},
-      vars: {}, done: {}, fired: {}, inbox: [], log: [], ended: false };
+      vars: {}, done: {}, fired: {}, inbox: [], log: [], ended: false, stage: def.stages?.[0]?.id || null, cast: {}, wset: {} };
+    castRoles(def, st);
     (def.indicators || []).forEach(i => { if (i.var) st.vars[i.var] = Number(i.start) || 0; });
     deliver(def, st, def.prep_messages);
     if (live(def) && def.time?.prep_minutes > 0) { st.phase = 'prep'; st.prep_ms = def.time.prep_minutes * 60000; return st; }
     return begin(def, st);
   }
   // konec přípravy → začíná krize
-  function begin(def, st0) {
+  function begin(def, st0) { CTX.def = def;
     const st = st0.phase === 'prep' ? clone(st0) : st0;
     st.phase = 'run'; st.prep_ms = 0;
     deliver(def, st, def.start_messages); settle(def, st);
     return st;
   }
   // posune simulovaný čas o dt hodin (běžící hodiny, ladění)
-  function advance(def, st0, dt) {
+  function advance(def, st0, dt) { CTX.def = def;
     const st = clone(st0); if (st.ended || st.phase !== 'run') return st;
     const end = st.t + dt;
     const max = def.max_day != null ? def.max_day * H : Infinity;
@@ -191,17 +317,17 @@
     }
     return st;
   }
-  function actions(def, st) {
-    return (def.actions || []).filter(a => a.repeat || (st.done[a.id] == null && !st.pending.some(p => p.id === a.id)))
+  function actions(def, st) { CTX.def = def;
+    return (def.actions || []).filter(a => inStage(a, st)).filter(a => a.repeat || (st.done[a.id] == null && !st.pending.some(p => p.id === a.id)))
       .filter(a => !(live(def) && a.id === (def.time?.wait_action || 'a_wait')))
       .map(a => ({ a, ok: !st.ended && st.phase === 'run' && test(a.when, st), need: st.phase === 'prep' ? 'Nejdřív se seznamte s podklady.' : (a.need || '') }));
   }
   // Provede akci; payload = {choice:id} nebo {form:{pole:hodnota}}. V běžícím čase akce s délkou běží souběžně.
-  function act(def, st0, id, payload) {
+  function act(def, st0, id, payload) { CTX.def = def;
     const a = (def.actions || []).find(x => x.id === id); if (!a) throw new Error('Neznámá akce ' + id);
     let st = clone(st0); if (st.ended) return st;
     if (st.phase !== 'run') throw new Error('Simulace ještě nezačala.');
-    if (!test(a.when, st) || (!a.repeat && (st.done[a.id] != null || st.pending.some(p => p.id === a.id)))) throw new Error('Akce teď není dostupná.');
+    if (!inStage(a, st) || !test(a.when, st) || (!a.repeat && (st.done[a.id] != null || st.pending.some(p => p.id === a.id)))) throw new Error('Akce teď není dostupná.');
     let text = a.label;
     if (a.choice) {
       const o = (a.choice.options || []).find(x => x.id === payload?.choice); if (!o) throw new Error('Vyberte jednu z možností.');
@@ -221,7 +347,7 @@
     settle(def, st);
     return st;
   }
-  function evaluate(def, st) {
+  function evaluate(def, st) { CTX.def = def;
     const items = (def.rules || []).filter(r => test(r.only_if, st)).map(r => ({ rule: r, ok: test(r.ok, st) }));
     const w = x => x.rule.weight == null ? 1 : Number(x.rule.weight) || 0, tot = items.reduce((a, x) => a + w(x), 0);
     const pct = tot ? Math.round(items.filter(x => x.ok).reduce((a, x) => a + w(x), 0) / tot * 100) : 0;
@@ -245,5 +371,77 @@
     o.inbox = o.inbox.map(m => ({ ...m, t: x(m.day) })); o.log = o.log.map(l => ({ ...l, t: x(l.day) }));
     return o;
   }
-  root.RQSim = { test, validate, start, begin, advance, actions, act, evaluate, clock, upgrade, live: def => live(def), H };
+  // ---------- kontrola při tvorbě: upozornění (nejsou to chyby) ----------
+  function walk(o, fn) { if (!o || typeof o !== 'object') return; fn(o); Object.values(o).forEach(v => walk(v, fn)); }
+  function warnings(def) {
+    CTX.def = def; const w = [], acts = def.actions || [], evs = def.events || [], stages = def.stages || [];
+    const s = JSON.stringify([acts, evs, def.rules, def.end_when]);
+    Object.keys(def.messages || {}).forEach(id => { if (!(def.prep_messages || []).includes(id) && !(def.start_messages || []).includes(id) && !s.includes(`"${id}"`)) w.push(`Zpráva „${def.messages[id].subject || id}“ se nikdy nepošle.`); });
+    const setF = new Set(), testF = new Set();
+    walk([acts, evs], o => { if (o.set && typeof o.set === 'object' && !Array.isArray(o.set)) Object.keys(o.set).forEach(k => setF.add(k)); });
+    walk([acts, evs, def.rules, def.end_when, def.outcomes], o => { if (typeof o.flag === 'string') testF.add(o.flag); if (o.within?.from_flag) testF.add(o.within.from_flag); if (o.after?.flag) testF.add(o.after.flag); });
+    testF.forEach(f => { if (f && !setF.has(f)) w.push(`Příznak „${f}“ se testuje, ale nic ho nenastavuje.`); });
+    setF.forEach(f => { if (!testF.has(f) && !(def.indicators || []).some(i => i.var === f)) w.push(`Příznak „${f}“ se nastavuje, ale nikde se nepoužívá.`); });
+    if (!(def.rules || []).length) w.push('Scénář nemá žádná pravidla hodnocení – rozbor bude prázdný.');
+    const ends = x => x && (x.end || (x.choice?.options || []).some(o => o.end) || x.else?.end);
+    if (!acts.some(ends) && def.max_day == null && !def.end_when && !evs.some(ends)) w.push('Simulace nemá konec (akce „ukončí“, konec v den ani podmínka).');
+    if (!(def.start_messages || []).length && !(def.prep_messages || []).length) w.push('Student na začátku nedostane žádnou zprávu.');
+    if (def.max_day != null) evs.forEach(e => { const d = e.at_day ?? e.window_days?.[0]; if (d != null && d >= def.max_day) w.push(`Událost „${e.label || e.id}“ je naplánovaná až po konci simulace (den ${d}).`); });
+    // fáze: dosažitelnost a východy
+    if (stages.length) {
+      const gotos = new Set(); walk([acts, evs], o => { if (typeof o.goto === 'string') gotos.add(o.goto); });
+      stages.forEach((sg, i) => {
+        if (i > 0 && !gotos.has(sg.id)) w.push(`Fáze „${sg.label || sg.id}“ je nedosažitelná – nic do ní nepřepne.`);
+        const here = [...acts, ...evs].filter(x => !x.stages?.length || x.stages.includes(sg.id));
+        const exits = here.some(x => ends(x) || (x.goto && x.goto !== sg.id) || (x.choice?.options || []).some(o => o.goto && o.goto !== sg.id) || (x.else?.goto && x.else.goto !== sg.id));
+        if (!exits && !def.end_when) w.push(`Fáze „${sg.label || sg.id}“ nemá východ (žádná akce ani událost z ní nepřepne ani neukončí)${def.max_day != null ? ' – skončí jen vypršením času' : ''}.`);
+        if (!here.some(x => acts.includes(x))) w.push(`Ve fázi „${sg.label || sg.id}“ nemá student žádnou akci.`);
+      });
+    }
+    // role: kandidáti ve snímku světa
+    if ((def.roles || []).length && def.world) {
+      const st = { seed: 1, cast: {}, log: [], t: 0 };
+      (def.roles || []).forEach(r => { if (!r.fixed && !r.from) { castRoles(def, st); const n = candidates(def, st, r).length; if (!n) w.push(`Role „${r.label || r.id}“: v katalogu není žádný vyhovující záznam.`); else if (n === 1) w.push(`Role „${r.label || r.id}“: vyhovuje jen jeden záznam – žádná náhodnost.`); } });
+    }
+    return w;
+  }
+
+  // ---------- zkušební průchody naslepo ----------
+  function simulate(def, n, opts = {}) {
+    const res = { runs: n, ended: 0, how: { action: 0, event: 0, time: 0, cond: 0, stuck: 0 }, days: [], pct: [], events: {}, actions: {}, stages: {}, outcomes: {}, rules: {}, roles: {}, errors: [] };
+    const maxT = (def.max_day ?? opts.max_day ?? 60) * H;
+    for (let i = 0; i < n; i++) {
+      let r = (i + 1) * 2654435761 >>> 0; const R = () => { r = (r + 0x6D2B79F5) >>> 0; let x = r; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+      try {
+        let st = start(def, i + 1); if (st.phase === 'prep') st = begin(def, st);
+        Object.entries(st.cast || {}).forEach(([k, v]) => { (res.roles[k] = res.roles[k] || {})[v ?? '—'] = (res.roles[k][v ?? '—'] || 0) + 1; });
+        const seenSt = new Set([st.stage]);
+        for (let step = 0; step < 300 && !st.ended && st.t < maxT; step++) {
+          const av = actions(def, st).filter(x => x.ok && !(x.a.repeat && x.a.days > 0 && !x.a.choice && !x.a.form));
+          const endA = av.filter(x => x.a.end), other = av.filter(x => !x.a.end);
+          if (!av.length || R() < 0.35 || (!other.length && R() < 0.85)) { st = advance(def, st, live(def) ? 6 : 24); seenSt.add(st.stage); continue; }
+          const pick = other.length && (R() > 0.03 || !endA.length) ? other[Math.floor(R() * other.length)] : endA[Math.floor(R() * endA.length)];
+          const a = pick.a, pl = {};
+          if (a.choice) pl.choice = a.choice.options[Math.floor(R() * a.choice.options.length)]?.id;
+          if (a.form) { pl.form = {}; (a.form.fields || []).forEach(f => { const os = (f.options || []).map(o => o.id);
+            pl.form[f.id] = f.type === 'checks' ? os.filter(() => R() < 0.5) : f.type === 'select' ? os[Math.floor(R() * os.length)] : (R() < 0.5 ? 'text' : ''); }); }
+          st = act(def, st, a.id, pl); seenSt.add(st.stage);
+          if (st.ended) { res.how[a.end || (a.choice?.options || []).some(o => o.end && o.id === pl.choice) ? 'action' : 'event']++; }
+        }
+        if (st.ended) { res.ended++; if (st.log.some(l => l.kind === 'end' && /vypršel/.test(l.text))) { res.how.time++; } else if (def.end_when && test(def.end_when, st)) res.how.cond++; }
+        else res.how.stuck++;
+        res.days.push(st.t / H);
+        Object.keys(st.fired).forEach(k => { if (st.sched[k] !== -1) res.events[k] = (res.events[k] || 0) + 1; });
+        Object.keys(st.done).forEach(k => { res.actions[k] = (res.actions[k] || 0) + 1; });
+        seenSt.forEach(k => { if (k) res.stages[k] = (res.stages[k] || 0) + 1; });
+        const ev = evaluate(def, st); res.pct.push(ev.pct); const ol = ev.outcome?.label || '—'; res.outcomes[ol] = (res.outcomes[ol] || 0) + 1;
+        ev.items.forEach(x => { const k = x.rule.id || x.rule.label; res.rules[k] = res.rules[k] || { label: x.rule.label, ok: 0, n: 0 }; res.rules[k].n++; if (x.ok) res.rules[k].ok++; });
+      } catch (e) { res.errors.push(String(e.message || e)); if (res.errors.length > 5) break; }
+    }
+    return res;
+  }
+  const ctxWrap = fn => (def, ...a) => { CTX.def = def; return fn(...a); };
+  root.RQSim = { test: (c, st, def) => { if (def) CTX.def = def; return test(c, st); }, validate, warnings, simulate, start, begin, advance, actions, act, evaluate, clock, upgrade, live: def => live(def), H,
+    text: (def, st, s) => { CTX.def = def; return text(def, st, s); }, attr: (def, st, role, field) => { CTX.def = def; return attr(st, role, field); },
+    merged: (world, kind, id) => merged(world, kind, id), candidates: ctxWrap((st, r) => candidates(CTX.def, st, r)), cast: ctxWrap(st => { castRoles(CTX.def, st); return st.cast; }) };
 })(typeof window !== 'undefined' ? window : globalThis);

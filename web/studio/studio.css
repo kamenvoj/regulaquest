@@ -745,3 +745,12 @@ body:not(.space-sim) .rail [data-space="sim"]{display:none}
 .sc-codes{max-height:55vh;overflow:auto;margin:10px 0;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
 .sc-codes label{display:flex;gap:6px;align-items:baseline}
 .sc-nowrap{white-space:nowrap}
+/* editor scénářů – fáze, role, kontrola */
+.se-flow{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;margin:8px 0 16px}
+.se-stage{flex:1 1 200px;max-width:280px;border:1px solid #d3e0df;border-radius:12px;padding:10px 12px;background:#fff}
+.se-stage.start{border-color:#5fa8a1;box-shadow:inset 3px 0 0 #5fa8a1}
+.se-stage ul{margin:8px 0 0;padding-left:0;list-style:none;font-size:12.5px;display:flex;flex-direction:column;gap:6px}
+.se-stage li.warn,.se-tbl tr.warn td{color:#9a5b00;background:#fff6e5}
+.se-tags code{font-size:11.5px;background:#eef4f3;border-radius:5px;padding:1px 5px;margin:2px;display:inline-block}
+.se-simres{border:1px solid #dfe8e8;border-radius:12px;padding:12px 14px;background:#fbfdfd}
+.se-nowrap{white-space:nowrap}

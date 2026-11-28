@@ -26,6 +26,7 @@ python3 tests/web_e2e/test_vyuziti.py  # připomínky studentů a přehled využ
 python3 tests/web_e2e/test_simulace.py # simulace: přepínač prostorů, zpřístupnění, průchod Vigilancí, rozbor, souhrny (po test_anotace.py)
 python3 tests/web_e2e/test_sim_editor.py # editor scénářů: záložky, nový scénář klikáním, podmínky, efekty, uložení (po test_simulace.py)
 python3 tests/web_e2e/test_sim_katalog.py # katalog simulací: přehled subjektů, tabulková pole, kódy NB, servis k výrobci, produkty ZP/jiný, nastavení polí
+python3 tests/web_e2e/test_sim_svet.py   # scénář nad katalogem: role, značky, fáze, podmínky na svět, kontrola a průchody naslepo, snímek světa v průchodu
 ```
 
 `test_import.py` naimportuje celé MDR (soubor `podklady/MDR_CS_20260719.html`, v gitu není) a pak upravenou kopii

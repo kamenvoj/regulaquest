@@ -842,5 +842,25 @@ class DatabaseTest(unittest.TestCase):
         self.fails('jen archivovat', 'rq_sim_cat_delete', 'subject', 's-medivia')
         self.as_user(STUDENT); self.fails('', 'rq_sim_catalog')
 
+    def test_sim_world(self):
+        self.as_user(ADMIN)
+        sid = self.call('rq_sim_save_scenario', None, {'definition': {'title': 'Svět', 'module': 'obecne', 'actions': [{'id': 'a', 'label': 'A'}],
+            'roles': [{'id': 'kus', 'kind': 'unit', 'filter': {}}]}})
+        plain = self.call('rq_sim_save_scenario', None, {'definition': {'title': 'Bez světa', 'module': 'obecne', 'actions': [{'id': 'a', 'label': 'A'}]}})
+        grp = self.sql("select group_id::text from profiles where user_id = %s", STUDENT)[0][0]
+        for x in (sid, plain):
+            self.call('rq_sim_save_scenario', x, {'status': 'ready'}); self.con.execute('select rq_sim_set_group(%s, %s::uuid, null::date, true)', (x, grp))
+        self.con.execute('reset role'); self.con.execute("update sim_units set archived = true where id = 'k-bor-003902'")
+        self.as_user(STUDENT)
+        sc = self.call('rq_sim_scenario', sid)
+        self.assertNotIn('k-bor-003902', [u['id'] for u in sc['world']['units']])          # archivované se nesnímá
+        self.assertIn('relation_kinds', sc['world']['config']); self.assertNotIn('codelists', sc['world']['config'])
+        self.assertIsNone(self.call('rq_sim_scenario', plain)['world'])
+        rid = self.call('rq_sim_save_run', sid, None, {'t': 0})
+        self.con.execute('reset role'); self.con.execute("update sim_subjects set name = 'Přejmenováno' where id = 's-lipovec'")
+        w = self.sql("select world from sim_runs where id = %s", rid)[0][0]
+        self.assertEqual([x['name'] for x in w['subjects'] if x['id'] == 's-lipovec'], ['Krajská nemocnice Lipovec'])   # snímek se nemění
+        self.assertIsNone(self.sql("select world from sim_runs where scenario_id = %s", plain) or None)
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,5 +1,20 @@
 # Změny
 
+## 0.41.0 – 2026-11-28 · Scénáře nad katalogem, fáze a kontrola při tvorbě
+- Editor událostí, nová záložka **Role a svět**: role scénáře (subjekt, druh produktu, výrobek, kus) obsazené pevně,
+  náhodně z položek splňujících podmínky (typ subjektu, „patří k roli“, podmínky na údaje), nebo odvozeně z jiné role
+  (výrobek / druh / držitel / výrobce kusu). Úpravy údajů jen pro scénář. Ukázka obsazení a nabídka značek do textů.
+- Zástupné značky v textech zpráv, akcí, voleb, formulářů a hodnocení: {kus.sn}, {nemocnice}, {pumpa.btk_posl}…
+- Podmínky „Údaj ve světě“ (je / není / ≥ / ≤ / vyplněno) a „Vztah ve světě“ (např. servis je oprávněný pro pumpu –
+  i přes oprávnění „všechny ZP výrobce“); efekt „Změní údaj ve světě“ během průchodu.
+- **Fáze** scénáře: akce a události lze omezit na fáze, efekt „Přepne do fáze“, podmínka „Fáze je“; přehled přechodů
+  mezi fázemi. Student vidí aktuální fázi.
+- Záložka **Kontrola**: chyby (neznámé fáze, role, značky…) a upozornění (příznak nastavovaný, ale nepoužitý, fáze bez
+  východu nebo nedosažitelná, událost po konci, role bez kandidátů…) + **zkušební průchody naslepo** (události, akce
+  a fáze, které nikdy nenastanou, rozložení hodnocení, obsazení rolí).
+- Průchod si ukládá snímek katalogu – pozdější úpravy katalogu rozehrané průchody nezmění.
+- Migrace 31_simulace_svet.sql.
+
 ## 0.40.0 – 2026-11-28 · Katalog simulací – přehled a pole
 - Subjekty: nový přehled – dlaždice skupin s počty, typy, tabulka se sloupci podle typu (řazení), detail přes celou
   šířku s návratem na seznam; „+ Subjekt“ předvyplní vybraný typ.

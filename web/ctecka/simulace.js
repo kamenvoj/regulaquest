@@ -30,6 +30,8 @@ function simRef(ref){
 }
 const simText = t => esc(t || '').split(/\n{2,}/).map(p => /^- /m.test(p) ? `<ul>${p.split('\n').filter(l => l.trim()).map(l => `<li>${l.replace(/^- /, '')}</li>`).join('')}</ul>` : `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
 const simClock = t => RQSim.clock(SM.def, t);
+// texty se zástupnými značkami {role.pole} (obsazení rolí z katalogu v tomto průchodu)
+const simT = (s, def, st) => RQSim.text(def || SM.def, st || SM.st, s);
 const simDur = h => { const d = Math.floor(h / 24 + 1e-9), r = Math.round(h - d * 24); return [d ? `${d} d` : '', r ? `${r} h` : ''].filter(Boolean).join(' ') || 'méně než hodina'; };
 const simMmSs = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -61,7 +63,7 @@ async function simLoad(id){
   const { data, error } = await RQ.client.rpc('rq_sim_scenario', { p_id: id });
   if (error) throw new Error(error.message);
   SM.sid = id; SM.title = data.title; SM.status = data.status; SM.open = null;
-  SM.def = (data.run && data.run.definition) || data.definition;
+  SM.def = { ...((data.run && data.run.definition) || data.definition), world: (data.run && data.run.world) || data.world || null };
   SM.run = data.run ? data.run.id : null; SM.st = data.run ? RQSim.upgrade(data.run.state) : null;
   if (SM.st && RQSim.live(SM.def) && SM.def.time?.pause_when_closed === false && SM.st.saved_at && SM.st.phase === 'run'){
     SM.st = RQSim.advance(SM.def, SM.st, (Date.now() - SM.st.saved_at) / 60000 * SM.def.time.rate);   // hodiny běžely i při zavřeném okně
@@ -141,24 +143,25 @@ function simPaint(){
   const inbox = st.inbox.map((m, i) => ({ ...m, i })).reverse();
   if (SM.open == null && inbox.length) SM.open = inbox[0].i;
   const cur = SM.open != null ? st.inbox[SM.open] : null, msg = cur && d.messages[cur.id];
+  const stage = (d.stages || []).find(x => x.id === st.stage);
   if (cur && !cur.read) cur.read = true;
   const groups = []; RQSim.actions(d, st).forEach(x => { let g = groups.find(g => g.name === (x.a.group || 'Akce')); if (!g) groups.push(g = { name: x.a.group || 'Akce', xs: [] }); g.xs.push(x); });
   const dd = n => n ? simDur(n * 24) : 'hned';
   const prep = st.phase === 'prep';
   box.innerHTML = `<div class="sim-play">
-    <div class="sim-head"><div><div class="eyebrow">Simulace · ${esc(SIM_MODULES[d.module] || d.module || '')}${SM.status === 'draft' ? ' · koncept' : ''}</div><h1>${esc(SM.title)}</h1>${d.role ? `<div class="muted">${esc(d.role)}</div>` : ''}</div>
+    <div class="sim-head"><div><div class="eyebrow">Simulace · ${esc(SIM_MODULES[d.module] || d.module || '')}${SM.status === 'draft' ? ' · koncept' : ''}</div><h1>${esc(SM.title)}</h1>${d.role ? `<div class="muted">${esc(simT(d.role))}</div>` : ''}${stage ? `<div class="sim-stage">${esc(stage.label || stage.id)}</div>` : ''}</div>
       <div class="sim-clock" aria-live="off"><strong id="simClock" class="${RQSim.live(d) && !prep ? 'live' : ''}">${prep ? 'Příprava' : esc(simClock(st.t))}</strong><button type="button" class="btn small" id="simRestart" title="Zahodit tento průchod a začít znovu">Začít znovu</button></div></div>
     ${(d.indicators || []).some(i => i.visible !== false) ? `<div class="sim-ind">${(d.indicators || []).filter(i => i.visible !== false).map(i => `<span><small>${esc(i.label || i.var)}</small><b>${Number(st.vars[i.var] ?? i.start ?? 0).toLocaleString('cs-CZ')}${i.unit ? ' ' + esc(i.unit) : ''}</b></span>`).join('')}</div>` : ''}
     ${prep ? `<div class="sim-prep"><div><b>Seznamte se s podklady.</b> Hodiny zatím stojí. Krize začne za <b id="simPrepLeft">${simMmSs(st.prep_ms)}</b>.</div><button type="button" class="btn acc" id="simBegin">Jsem připraven(a), začít</button></div>` : ''}
     ${simAdmin() ? simDebugBar() : ''}
     <div class="sim-grid">
-      <section class="sim-inbox" aria-label="Pošta"><h2>Pošta a podklady</h2><ul>${inbox.map(m => { const mm = d.messages[m.id] || {}; return `<li><button type="button" data-msg="${m.i}" class="${m.i === SM.open ? 'on' : ''}${m.read ? '' : ' unread'}"><span class="from">${esc(mm.from || '')}</span><span class="subj">${esc(mm.subject || '')}</span><span class="day">${esc(simClock(m.t))}</span></button></li>`; }).join('')}</ul></section>
-      <section class="sim-msg" aria-label="Zpráva">${msg ? `<div class="sim-msg-h"><div class="from">${esc(msg.from || '')}</div><h2>${esc(msg.subject || '')}</h2><div class="muted">${esc(simClock(cur.t))}</div></div><div class="sim-body">${simText(msg.body)}</div>` : '<p class="muted">Žádná zpráva.</p>'}</section>
+      <section class="sim-inbox" aria-label="Pošta"><h2>Pošta a podklady</h2><ul>${inbox.map(m => { const mm = d.messages[m.id] || {}; return `<li><button type="button" data-msg="${m.i}" class="${m.i === SM.open ? 'on' : ''}${m.read ? '' : ' unread'}"><span class="from">${esc(simT(mm.from || ''))}</span><span class="subj">${esc(simT(mm.subject || ''))}</span><span class="day">${esc(simClock(m.t))}</span></button></li>`; }).join('')}</ul></section>
+      <section class="sim-msg" aria-label="Zpráva">${msg ? `<div class="sim-msg-h"><div class="from">${esc(simT(msg.from || ''))}</div><h2>${esc(simT(msg.subject || ''))}</h2><div class="muted">${esc(simClock(cur.t))}</div></div><div class="sim-body">${simText(simT(msg.body))}</div>` : '<p class="muted">Žádná zpráva.</p>'}</section>
       <section class="sim-acts" aria-label="Co uděláte"><h2>Co uděláte</h2>
-        ${st.pending.length ? `<div class="sim-pend"><h3>Probíhá</h3>${st.pending.map(p => `<div class="sim-pend-i"><span>${esc(p.text)}</span><small data-eta="${p.due}">hotovo za ${simDur(Math.max(0, p.due - st.t))}</small></div>`).join('')}</div>` : ''}
-        ${groups.map(g => `<div class="sim-g"><h3>${esc(g.name)}</h3>${g.xs.map(x => `<button type="button" class="sim-act" data-act="${esc(x.a.id)}"${x.ok ? '' : ` disabled title="${esc(x.need)}"`}><span>${esc(x.a.label)}</span><small>${x.a.end ? '' : dd(x.a.days || 0)}</small></button>${!x.ok && x.need && !prep ? `<div class="sim-need">${esc(x.need)}</div>` : ''}`).join('')}</div>`).join('')}</section>
+        ${st.pending.length ? `<div class="sim-pend"><h3>Probíhá</h3>${st.pending.map(p => `<div class="sim-pend-i"><span>${esc(simT(p.text))}</span><small data-eta="${p.due}">hotovo za ${simDur(Math.max(0, p.due - st.t))}</small></div>`).join('')}</div>` : ''}
+        ${groups.map(g => `<div class="sim-g"><h3>${esc(g.name)}</h3>${g.xs.map(x => `<button type="button" class="sim-act" data-act="${esc(x.a.id)}"${x.ok ? '' : ` disabled title="${esc(x.need)}"`}><span>${esc(simT(x.a.label))}</span><small>${x.a.end ? '' : dd(x.a.days || 0)}</small></button>${!x.ok && x.need && !prep ? `<div class="sim-need">${esc(simT(x.need))}</div>` : ''}`).join('')}</div>`).join('')}</section>
     </div>
-    <details class="sim-log"><summary>Průběh (${st.log.length})</summary><ol>${st.log.map(l => `<li class="k-${l.kind}"><span>${esc(simClock(l.t))}</span> ${esc(l.text)}</li>`).join('')}</ol></details></div>`;
+    <details class="sim-log"><summary>Průběh (${st.log.length})</summary><ol>${st.log.map(l => `<li class="k-${l.kind}"><span>${esc(simClock(l.t))}</span> ${esc(simT(l.text))}</li>`).join('')}</ol></details></div>`;
   box.querySelectorAll('[data-msg]').forEach(b => b.onclick = () => { SM.open = +b.dataset.msg; simPaint(); });
   box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => simDo(b.dataset.act));
   $('#simBegin')?.addEventListener('click', () => { SM.st = RQSim.begin(SM.def, SM.st); SM.open = null; simSave(); simPaint(); });
@@ -176,7 +179,7 @@ function simDebugBar(){
     ${live ? `<label>Rychlost <select id="simSpeed">${[1, 5, 20, 60].map(x => `<option value="${x}"${SM.speed === x ? ' selected' : ''}>×${x}</option>`).join('')}</select></label>` : ''}
     <button type="button" class="btn small" data-skip="6">+6 h</button><button type="button" class="btn small" data-skip="24">+1 den</button><button type="button" class="btn small" data-skip="72">+3 dny</button>
     <label><input type="checkbox" id="simDbgShow"${SM.debug ? ' checked' : ''}> stav</label>
-    ${SM.debug ? `<pre>${esc(JSON.stringify({ den: +(st.t / 24).toFixed(2), faze: st.phase, seed: st.seed,
+    ${SM.debug ? `<pre>${esc(JSON.stringify({ den: +(st.t / 24).toFixed(2), faze: st.phase, etapa: st.stage, seed: st.seed, role: st.cast, zmeny_sveta: st.wset,
       naplanovano: Object.fromEntries(Object.entries(st.sched).map(([k, v]) => [k, v === -1 ? 'v tomto průchodu nenastane' : 'den ' + (v / 24).toFixed(2)])),
       probiha: st.pending.map(p => p.id + ' → den ' + (p.due / 24).toFixed(2)), stav: st.vars, hotovo: Object.fromEntries(Object.entries(st.done).map(([k, v]) => [k, 'den ' + (v / 24).toFixed(2)])) }, null, 1))}</pre>` : ''}</div>`;
 }
@@ -223,11 +226,11 @@ function simDialog(a){
     const box = document.createElement('div'); box.id = 'simDlg'; box.className = 'fb-overlay';
     const f = a.form, c = a.choice, days = a.days || 0;
     box.innerHTML = `<form class="fb-dlg sim-dlg" role="dialog" aria-modal="true" aria-labelledby="simDlgH">
-      <h2 id="simDlgH">${esc(c ? (c.prompt || a.label) : (f.title || a.label))}</h2>${f && f.intro ? `<p class="muted">${esc(f.intro)}</p>` : ''}
-      ${c ? `<div class="sim-opts">${c.options.map((o, i) => `<label><input type="radio" name="ch" value="${esc(o.id)}"${i ? '' : ' required'}> ${esc(o.label)}</label>`).join('')}</div>` : ''}
-      ${f ? (f.fields || []).map(fl => `<fieldset class="sim-field"><legend>${esc(fl.label)}</legend>${
-          fl.type === 'select' ? fl.options.map((o, i) => `<label><input type="radio" name="f_${esc(fl.id)}" value="${esc(o.id)}"${i ? '' : ' required'}> ${esc(o.label)}</label>`).join('')
-        : fl.type === 'checks' ? fl.options.map(o => `<label><input type="checkbox" name="f_${esc(fl.id)}" value="${esc(o.id)}"> ${esc(o.label)}</label>`).join('')
+      <h2 id="simDlgH">${esc(simT(c ? (c.prompt || a.label) : (f.title || a.label)))}</h2>${f && f.intro ? `<p class="muted">${esc(simT(f.intro))}</p>` : ''}
+      ${c ? `<div class="sim-opts">${c.options.map((o, i) => `<label><input type="radio" name="ch" value="${esc(o.id)}"${i ? '' : ' required'}> ${esc(simT(o.label))}</label>`).join('')}</div>` : ''}
+      ${f ? (f.fields || []).map(fl => `<fieldset class="sim-field"><legend>${esc(simT(fl.label))}</legend>${
+          fl.type === 'select' ? fl.options.map((o, i) => `<label><input type="radio" name="f_${esc(fl.id)}" value="${esc(o.id)}"${i ? '' : ' required'}> ${esc(simT(o.label))}</label>`).join('')
+        : fl.type === 'checks' ? fl.options.map(o => `<label><input type="checkbox" name="f_${esc(fl.id)}" value="${esc(o.id)}"> ${esc(simT(o.label))}</label>`).join('')
         : `<textarea name="f_${esc(fl.id)}" rows="3"></textarea>`}</fieldset>`).join('') : ''}
       ${RQSim.live(SM.def) ? '<p class="muted">Hodiny mezitím běží.</p>' : ''}
       <div class="fb-actions"><button type="button" class="btn" data-x>Zrušit</button><button type="submit" class="btn acc">${days ? `Provést (${simDur(days * 24)})` : 'Provést'}</button></div></form>`;
@@ -252,14 +255,14 @@ async function renderSimResult(){
   try {
     const [r, s] = await Promise.all([RQ.client.rpc('rq_sim_run', { p_run: S.simRun }), RQ.client.rpc('rq_sim_scenario', { p_id: S.simId })]);
     if (r.error || s.error) throw new Error((r.error || s.error).message);
-    run = r.data; def = (run && run.definition) || s.data.definition; title = s.data.title;
+    run = r.data; def = { ...((run && run.definition) || s.data.definition), world: (run && run.world) || null }; title = s.data.title;
   } catch (e) { box.innerHTML = `<div class="sim-page"><h1>Rozbor není dostupný</h1><p class="muted">${esc(e.message)}</p></div>`; return; }
   if (!run || S.view !== 'simdone') { if (!run) box.innerHTML = '<div class="sim-page"><h1>Rozbor nenalezen</h1></div>'; return; }
   const st = RQSim.upgrade(run.state), ev = RQSim.evaluate(def, st), cls = ev.pct >= 90 ? 'good' : ev.pct >= 65 ? 'mid' : 'bad';
   document.title = `Rozbor · ${title} · RegulaQuest`;
   box.innerHTML = `<div class="sim-page sim-result"><div class="eyebrow">Simulace · rozbor</div><h1>${esc(title)}</h1>
     <div class="sim-score ${cls}"><strong>${ev.pct} %</strong><div><b>${esc(ev.outcome ? ev.outcome.label : '')}</b><p>${esc(ev.outcome ? ev.outcome.text : '')}</p></div></div>
-    <h2>Co se povedlo a co ne</h2><ul class="sim-rules">${ev.items.map(x => `<li class="${x.ok ? 'ok' : 'no'}"><span class="mk" aria-hidden="true">${x.ok ? '✓' : '✗'}</span><div><b>${esc(x.rule.label)}</b><p>${esc(x.ok ? (x.rule.good || '') : (x.rule.bad || ''))}</p>${(x.rule.refs || []).length ? `<div class="refs">Předpisy: ${x.rule.refs.map(simRef).join(' · ')}</div>` : ''}</div></li>`).join('')}</ul>
-    <h2>Průběh</h2><ol class="sim-timeline">${st.log.map(l => `<li class="k-${l.kind}"><span>${esc(RQSim.clock(def, l.t))}</span> ${esc(l.text)}</li>`).join('')}</ol>
+    <h2>Co se povedlo a co ne</h2><ul class="sim-rules">${ev.items.map(x => `<li class="${x.ok ? 'ok' : 'no'}"><span class="mk" aria-hidden="true">${x.ok ? '✓' : '✗'}</span><div><b>${esc(simT(x.rule.label, def, st))}</b><p>${esc(simT(x.ok ? (x.rule.good || '') : (x.rule.bad || ''), def, st))}</p>${(x.rule.refs || []).length ? `<div class="refs">Předpisy: ${x.rule.refs.map(simRef).join(' · ')}</div>` : ''}</div></li>`).join('')}</ul>
+    <h2>Průběh</h2><ol class="sim-timeline">${st.log.map(l => `<li class="k-${l.kind}"><span>${esc(RQSim.clock(def, l.t))}</span> ${esc(simT(l.text, def, st))}</li>`).join('')}</ol>
     <p><a class="btn acc" href="#/simulace/${encodeURIComponent(S.simId)}">Zkusit znovu</a> <a class="btn" href="#/simulace">Zpět na simulace</a></p></div>`;
 }
