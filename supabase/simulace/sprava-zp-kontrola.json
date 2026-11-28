@@ -1,0 +1,507 @@
+{
+ "version": 2,
+ "module": "sprava-zp",
+ "title": "Před kontrolou: technika na ARO a interně",
+ "summary": "Za dva týdny přijde kontrola. Prověřte evidenci, měřidla, BTK, instruktáže i zdroj ionizujícího záření – a mezitím řešte, co přinesou provozní dny.",
+ "role": "Oddělení zdravotnické techniky – {poskytovatel}",
+ "minutes": 45,
+ "intro": "Pracujete na oddělení zdravotnické techniky nemocnice. Vedení ohlásilo, že se za dva týdny čeká kontrola. Projděte evidenci zdravotnických prostředků a řešte události, které přijdou. Termíny vám nikdo nehlídá – zjistěte je z evidence (aktuální datum je u hodin).\n\nVšechny firmy, nemocnice, přístroje a údaje jsou smyšlené.",
+ "time": {
+  "mode": "step"
+ },
+ "start_date": "2026-11-02",
+ "max_day": 15,
+ "clock": "Den {d}",
+ "roles": [
+  {
+   "id": "poskytovatel",
+   "label": "Nemocnice",
+   "kind": "subject",
+   "fixed": "s-lipovec"
+  },
+  {
+   "id": "tlakomer",
+   "label": "Tlakoměr",
+   "kind": "unit",
+   "fixed": "k-lip-t2-0091"
+  },
+  {
+   "id": "pumpa",
+   "label": "Pumpa s prošlou BTK",
+   "kind": "unit",
+   "fixed": "k-lip-004418"
+  },
+  {
+   "id": "rtg",
+   "label": "Mobilní RTG",
+   "kind": "unit",
+   "fixed": "k-lip-rtg-01"
+  },
+  {
+   "id": "servis",
+   "label": "Servisní organizace",
+   "kind": "subject",
+   "fixed": "s-servisplus"
+  }
+ ],
+ "messages": {
+  "m_start": {
+   "from": "Ředitel nemocnice",
+   "subject": "Za dva týdny kontrola – prověřte techniku",
+   "body": "Dobrý den,\n\nza dva týdny očekáváme kontrolu zaměřenou na zdravotnické prostředky. Prověřte prosím stav techniky na ARO a v interní ambulanci (evidence, BTK, měřidla, instruktáže, rentgen) a zjištěné nedostatky odstraňte.",
+   "kind": "Interní"
+  },
+  "m_porucha": {
+   "from": "Interní ambulance – vrchní sestra",
+   "subject": "Tlakoměr ukazuje podivné hodnoty",
+   "body": "Digitální tlakoměr {tlakomer.sn} v ambulanci ukazuje u některých pacientů nesmyslné hodnoty. Měříme jím běžně dál, ale nejsme si jisté. Můžete se na to podívat?",
+   "kind": "Porucha"
+  },
+  "m_fsn": {
+   "from": "Medivia Systems s.r.o.",
+   "subject": "Bezpečnostní upozornění: InfuSIM P3, software 2.3",
+   "body": "Bezpečnostní upozornění (FSN)\n\nU infuzních pump InfuSIM P3 se softwarem 2.3 může při změně rychlosti během bolusu dojít k podání vyšší dávky. Do aktualizace softwaru neměňte rychlost kontinuální infuze během běžícího bolusu. Aktualizaci na verzi 2.4 provede oprávněný servis.\n\nProsíme o předání informace všem uživatelům a potvrzení přijetí.",
+   "kind": "FSN výrobce"
+  },
+  "m_sestra": {
+   "from": "ARO – staniční sestra",
+   "subject": "Nová kolegyně na ARO",
+   "body": "Od pondělí u nás nastupuje nová sestra (Sestra ARO 2). Bude obsluhovat i infuzní pumpy. Ukážeme jí to na směně, je to jednoduché.",
+   "kind": "Interní"
+  },
+  "m_kontrola": {
+   "from": "SÚKL (simulace)",
+   "subject": "Oznámení o zahájení kontroly",
+   "body": "Oznamujeme zahájení kontroly plnění povinností poskytovatele zdravotních služeb při používání zdravotnických prostředků. Připravte prosím evidenci zdravotnických prostředků, záznamy o BTK, instruktážích a ověření měřidel.",
+   "kind": "Kontrola"
+  },
+  "m_ok": {
+   "from": "Dodavatel",
+   "subject": "Zakázka přijata",
+   "body": "Vaši objednávku jsme přijali a provedeme ji v dohodnutém termínu.",
+   "kind": "Interní"
+  },
+  "m_ok_fsn": {
+   "from": "ARO – staniční sestra",
+   "subject": "Potvrzení přijetí upozornění",
+   "body": "Upozornění jsme probrali se všemi, kdo pumpy obsluhují. Servis je objednaný.",
+   "kind": "Interní"
+  },
+  "p_rad": {
+   "from": "Podklady – vnitřní předpisy",
+   "subject": "Řád zdravotnické techniky (výňatek)",
+   "body": "- každý zdravotnický prostředek je v evidenci oddělení zdravotnické techniky,\n- BTK, opravy a servis zadává oddělení jen osobám, které k tomu mají oprávnění (u servisu oprávnění od výrobce),\n- obsluhovat prostředek smí jen proškolený personál; instruktáž provádí výrobce nebo osoba jím pověřená, popř. proškolená osoba nemocnice podle návodu,\n- stanovená měřidla se používají jen s platným ověřením,\n- u zdrojů ionizujícího záření se hlídají zkoušky (přejímací, dlouhodobé stability, provozní stálosti).",
+   "kind": ""
+  }
+ },
+ "prep_messages": [
+  "p_rad"
+ ],
+ "start_messages": [
+  "m_start"
+ ],
+ "actions": [
+  {
+   "id": "a_overeni",
+   "group": "Metrologie",
+   "label": "Zadat ověření tlakoměru {tlakomer.sn}",
+   "days": 2,
+   "messages": [
+    "m_ok"
+   ],
+   "pick": {
+    "prompt": "Komu zadáte ověření stanoveného měřidla?",
+    "types": [
+     "ams",
+     "servis",
+     "kalib"
+    ],
+    "correct": {
+     "where": [
+      {
+       "field": "typ",
+       "eq": "ams"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "a_tlak",
+   "group": "Metrologie",
+   "label": "Rozhodnout o tlakoměru {tlakomer.sn}",
+   "days": 0,
+   "choice": {
+    "prompt": "Co s tlakoměrem uděláte do vyřešení?",
+    "options": [
+     {
+      "id": "stop",
+      "label": "Vyřadit z používání, dokud nebude ověřen"
+     },
+     {
+      "id": "use",
+      "label": "Používat dál – ověření je objednané"
+     },
+     {
+      "id": "cal",
+      "label": "Nechat ho zkalibrovat v servisu a používat dál"
+     }
+    ]
+   }
+  },
+  {
+   "id": "a_btk",
+   "group": "Údržba a servis",
+   "label": "Objednat BTK pumpy {pumpa.sn}",
+   "days": 2,
+   "messages": [
+    "m_ok"
+   ],
+   "pick": {
+    "prompt": "Komu zadáte BTK infuzní pumpy?",
+    "types": [
+     "servis",
+     "revize",
+     "ams"
+    ],
+    "correct": {
+     "rel": {
+      "kind": "servisuje",
+      "to": "pumpa"
+     }
+    }
+   }
+  },
+  {
+   "id": "a_fsn",
+   "group": "Hlášení a komunikace",
+   "label": "Reagovat na bezpečnostní upozornění výrobce",
+   "days": 1,
+   "when": {
+    "event": "e_fsn"
+   },
+   "need": "Zatím žádné upozornění nepřišlo.",
+   "messages": [
+    "m_ok_fsn"
+   ],
+   "choice": {
+    "prompt": "Jak naložíte s upozorněním k pumpám InfuSIM P3?",
+    "options": [
+     {
+      "id": "ok",
+      "label": "Zjistit dotčené pumpy v evidenci, předat informaci obsluze, potvrdit přijetí výrobci a objednat aktualizaci u oprávněného servisu"
+     },
+     {
+      "id": "file",
+      "label": "Založit upozornění do dokumentace"
+     },
+     {
+      "id": "stop",
+      "label": "Vyřadit z provozu všechny infuzní pumpy"
+     }
+    ]
+   }
+  },
+  {
+   "id": "a_instr",
+   "group": "Personál",
+   "label": "Zajistit instruktáž nové sestry na infuzní pumpu",
+   "days": 1,
+   "when": {
+    "event": "e_sestra"
+   },
+   "need": "Zatím není koho proškolit.",
+   "choice": {
+    "prompt": "Jak zajistíte instruktáž Sestry ARO 2?",
+    "options": [
+     {
+      "id": "ok",
+      "label": "Instruktáž provede výrobce nebo osoba jím pověřená (popř. proškolená osoba nemocnice podle návodu) a zapíše se"
+     },
+     {
+      "id": "shift",
+      "label": "Zaučí ji kolegyně na směně"
+     },
+     {
+      "id": "none",
+      "label": "Instruktáž není potřeba"
+     }
+    ]
+   }
+  },
+  {
+   "id": "a_zds",
+   "group": "Ionizující záření",
+   "label": "Objednat zkoušku dlouhodobé stability mobilního RTG",
+   "days": 3,
+   "messages": [
+    "m_ok"
+   ],
+   "pick": {
+    "prompt": "Komu zadáte zkoušku dlouhodobé stability?",
+    "types": [
+     "hodnoceni_izz",
+     "servis",
+     "zkus"
+    ],
+    "correct": {
+     "where": [
+      {
+       "field": "typ",
+       "eq": "hodnoceni_izz"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "a_wait",
+   "group": "Čas",
+   "label": "Počkat jeden den",
+   "days": 1,
+   "repeat": true
+  },
+  {
+   "id": "a_close",
+   "group": "Čas",
+   "label": "Uzavřít a zobrazit rozbor",
+   "days": 0,
+   "end": true,
+   "confirm": "Opravdu uzavřít? Další kroky už nepůjdou udělat."
+  }
+ ],
+ "events": [
+  {
+   "id": "e_porucha",
+   "at_day": 1,
+   "messages": [
+    "m_porucha"
+   ]
+  },
+  {
+   "id": "e_fsn",
+   "window_days": [
+    2,
+    4
+   ],
+   "messages": [
+    "m_fsn"
+   ]
+  },
+  {
+   "id": "e_sestra",
+   "at_day": 3,
+   "messages": [
+    "m_sestra"
+   ]
+  },
+  {
+   "id": "e_kontrola",
+   "at_day": 10,
+   "messages": [
+    "m_kontrola"
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "id": "c_stav",
+   "title": "Stav techniky – ARO a interní ambulance",
+   "summary": "Prověřte evidenci před kontrolou. Odpovědi zapište zde.",
+   "messages": [
+    "m_start",
+    "m_porucha",
+    "m_fsn",
+    "m_sestra",
+    "m_kontrola"
+   ],
+   "fields": [
+    {
+     "id": "stanovene",
+     "label": "Je tlakoměr {tlakomer.sn} stanovené měřidlo?",
+     "type": "select",
+     "options": [
+      "ano",
+      "ne"
+     ],
+     "correct": "ano"
+    },
+    {
+     "id": "overeni",
+     "label": "Je jeho ověření platné?",
+     "type": "select",
+     "options": [
+      "ano",
+      "ne"
+     ],
+     "correct": "ne"
+    },
+    {
+     "id": "pumpy",
+     "label": "Kolik pump v nemocnici má software, kterého se týká upozornění výrobce?",
+     "type": "number",
+     "correct": 2
+    },
+    {
+     "id": "zds",
+     "label": "Je zkouška dlouhodobé stability mobilního RTG v termínu?",
+     "type": "select",
+     "options": [
+      "ano",
+      "ne"
+     ],
+     "correct": "ne"
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "id": "r_stanovene",
+   "label": "Poznali jste stanovené měřidlo s propadlým ověřením",
+   "ok": {
+    "all": [
+     {
+      "det": {
+       "role": "case:c_stav",
+       "field": "stanovene"
+      },
+      "is": "correct"
+     },
+     {
+      "det": {
+       "role": "case:c_stav",
+       "field": "overeni"
+      },
+      "is": "correct"
+     }
+    ]
+   },
+   "good": "Tlakoměr je stanovené měřidlo (měření krevního tlaku pro zdravotní účely); ověření platí 2 roky a uplynulo.",
+   "bad": "Tlakoměr pro zdravotní účely je stanovené měřidlo. Poslední ověření bylo v lednu 2023 a platí 2 roky – v listopadu 2026 už neplatí."
+  },
+  {
+   "id": "r_tlak",
+   "label": "Tlakoměr bez platného ověření se nepoužívá",
+   "ok": {
+    "var": "a_tlak",
+    "eq": "stop"
+   },
+   "good": "Stanovené měřidlo bez platného ověření se nesmí používat – správně vyřazeno do ověření.",
+   "bad": "Stanovené měřidlo bez platného ověření se nesmí používat. Objednané ověření ani kalibrace v servisu ho nenahrazují."
+  },
+  {
+   "id": "r_overeni",
+   "label": "Ověření zadáno autorizovanému metrologickému středisku",
+   "ok": {
+    "picked": {
+     "action": "a_overeni",
+     "ok": true
+    }
+   },
+   "good": "Ověření stanovených měřidel provádí ČMI nebo autorizované metrologické středisko.",
+   "bad": "Ověření stanoveného měřidla nemůže provést servis ani kalibrační laboratoř – jen ČMI nebo autorizované metrologické středisko."
+  },
+  {
+   "id": "r_btk",
+   "label": "BTK pumpy zadána oprávněnému servisu před kontrolou",
+   "ok": {
+    "all": [
+     {
+      "picked": {
+       "action": "a_btk",
+       "ok": true
+      }
+     },
+     {
+      "done_by": {
+       "action": "a_btk",
+       "day_lte": 10
+      }
+     }
+    ]
+   },
+   "good": "BTK provádí osoba oprávněná výrobcem – správně a včas.",
+   "bad": "Pumpa {pumpa.sn} má BTK po termínu (poslední v červnu 2025, interval 12 měsíců). BTK smí provést jen servis s oprávněním od výrobce – a měla být objednána před kontrolou."
+  },
+  {
+   "id": "r_fsn",
+   "label": "Správná reakce na bezpečnostní upozornění výrobce",
+   "only_if": {
+    "event": "e_fsn"
+   },
+   "ok": {
+    "var": "a_fsn",
+    "eq": "ok"
+   },
+   "good": "Upozornění je třeba promítnout do praxe: dotčené pumpy, informace obsluze, potvrzení výrobci, aktualizace u oprávněného servisu.",
+   "bad": "Upozornění výrobce nestačí založit; vyřadit všechny pumpy je zbytečně tvrdé. Je třeba najít dotčené pumpy, informovat obsluhu, potvrdit přijetí a zajistit aktualizaci."
+  },
+  {
+   "id": "r_pumpy",
+   "label": "Správně určený počet dotčených pump",
+   "ok": {
+    "det": {
+     "role": "case:c_stav",
+     "field": "pumpy"
+    },
+    "is": "correct"
+   },
+   "good": "V evidenci jsou dvě pumpy InfuSIM P3 se softwarem 2.3.",
+   "bad": "V evidenci nemocnice jsou dvě pumpy InfuSIM P3 se softwarem 2.3 – obě se upozornění týká."
+  },
+  {
+   "id": "r_instr",
+   "label": "Nová sestra proškolena správně",
+   "only_if": {
+    "event": "e_sestra"
+   },
+   "ok": {
+    "var": "a_instr",
+    "eq": "ok"
+   },
+   "good": "Prostředek smí obsluhovat jen proškolená osoba; instruktáž se zapisuje.",
+   "bad": "Zaučení na směně není instruktáž. Obsluhovat smí jen proškolená osoba – instruktáž provádí výrobce, osoba jím pověřená nebo proškolená osoba nemocnice podle návodu a zaznamená se."
+  },
+  {
+   "id": "r_zds",
+   "label": "Zkouška dlouhodobé stability RTG zadána držiteli povolení",
+   "ok": {
+    "all": [
+     {
+      "det": {
+       "role": "case:c_stav",
+       "field": "zds"
+      },
+      "is": "correct"
+     },
+     {
+      "picked": {
+       "action": "a_zds",
+       "ok": true
+      }
+     }
+    ]
+   },
+   "good": "ZDS proběhla v říjnu 2024 a platí 12 měsíců – správně jste ji objednali u držitele povolení SÚJB.",
+   "bad": "Poslední ZDS byla v říjnu 2024 (interval 12 měsíců). Zkoušku dlouhodobé stability provádí jen držitel povolení k hodnocení vlastností zdroje ionizujícího záření."
+  }
+ ],
+ "outcomes": [
+  {
+   "min": 90,
+   "label": "Připraveni na kontrolu",
+   "text": "Evidence i technika jsou v pořádku."
+  },
+  {
+   "min": 60,
+   "label": "Kontrola najde nedostatky",
+   "text": "Hlavní věci jste vyřešili, ale něco zůstalo."
+  },
+  {
+   "min": 0,
+   "label": "Kontrola dopadne špatně",
+   "text": "Zásadní nedostatky zůstaly – projděte rozbor."
+  }
+ ]
+}

@@ -267,7 +267,7 @@
     });
     ((def.ui && def.ui.panels) || []).forEach((p, i) => {
       const w = `Panel „${p.label || p.type}“`;
-      if (!['mail', 'spis', 'evidence', 'directory', 'ind', 'log', 'text', 'dashboard', 'journal', 'sent', 'docs', 'cases', 'products'].includes(p.type)) err.push(`${w}: neznámý typ.`);
+      if (!['mail', 'spis', 'evidence', 'directory', 'ind', 'log', 'text', 'dashboard', 'journal', 'sent', 'docs', 'cases', 'products', 'requests', 'staff', 'metrology', 'radiation'].includes(p.type)) err.push(`${w}: neznámý typ.`);
       (p.roles || []).forEach(r => { if (!roles.has(r.role)) err.push(`${w}: neznámá role „${r.role}“.`); (r.fields || []).forEach(f => { if (!['visible', 'request', 'student'].includes(f.mode)) err.push(`${w}: údaj ${r.role}.${f.id} má neznámý režim.`); }); });
       if (p.type === 'evidence' && p.role && !roles.has(p.role)) err.push(`${w}: neznámá role „${p.role}“.`);
     });
@@ -441,9 +441,11 @@
     return { items, pct, outcome: out };
   }
   // „Den 3, 14:00“ – podle def.clock („Den {d}“), s hodinou u běžícího času
+  // datum simulace (def.start_date = den 0) → 'YYYY-MM-DD'
+  function today(def, t) { if (!def.start_date) return null; const x = new Date(def.start_date + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + Math.floor((t || 0) / H + 1e-9)); return x.toISOString().slice(0, 10); }
   function clock(def, t) {
     const d = Math.floor(t / H + 1e-9), h = Math.floor(t - d * H + 1e-9), m = Math.round((t - d * H - h) * 60);
-    const base = (def.clock || 'Den {d}').replace('{d}', d);
+    const dt = today(def, t), base = (def.clock || 'Den {d}').replace('{d}', d) + (dt ? ` · ${+dt.slice(8, 10)}. ${+dt.slice(5, 7)}. ${dt.slice(0, 4)}` : '');
     return live(def) ? `${base}, ${String(h).padStart(2, '0')}:${String(m === 60 ? 0 : m).padStart(2, '0')}` : base;
   }
   // převod stavu z verze 1 (dny) na verzi 2 (hodiny)
@@ -534,7 +536,7 @@
     return res;
   }
   const ctxWrap = fn => (def, ...a) => { CTX.def = def; return fn(...a); };
-  root.RQSim = { test: (c, st, def) => { if (def) CTX.def = def; CTX.st = st; return test(c, st); }, determine, spisFields, caseOpen: (def, st, c) => { CTX.def = def; CTX.st = st; return caseOpen(def, st, c); }, fieldDef: (def, r, f) => { CTX.def = def; return fieldDef(def, r, f); }, pickCandidates, pickOk: (def, st, pick, id) => { CTX.def = def; CTX.st = st; return pickOk(st, pick, id); }, detOk: (def, st, r, f, v) => { CTX.def = def; CTX.st = st; return detOk(r, f, v); }, validate, warnings, simulate, start, begin, advance, actions, act, evaluate, clock, upgrade, live: def => live(def), H,
+  root.RQSim = { test: (c, st, def) => { if (def) CTX.def = def; CTX.st = st; return test(c, st); }, determine, spisFields, caseOpen: (def, st, c) => { CTX.def = def; CTX.st = st; return caseOpen(def, st, c); }, fieldDef: (def, r, f) => { CTX.def = def; return fieldDef(def, r, f); }, pickCandidates, pickOk: (def, st, pick, id) => { CTX.def = def; CTX.st = st; return pickOk(st, pick, id); }, detOk: (def, st, r, f, v) => { CTX.def = def; CTX.st = st; return detOk(r, f, v); }, validate, warnings, simulate, start, begin, advance, actions, act, evaluate, clock, today, upgrade, live: def => live(def), H,
     text: (def, st, s) => { CTX.def = def; return text(def, st, s); }, attr: (def, st, role, field) => { CTX.def = def; return attr(st, role, field); },
     merged: (world, kind, id) => merged(world, kind, id), candidates: ctxWrap((st, r) => candidates(CTX.def, st, r)), cast: ctxWrap(st => { castRoles(CTX.def, st); return st.cast; }) };
 })(typeof window !== 'undefined' ? window : globalThis);

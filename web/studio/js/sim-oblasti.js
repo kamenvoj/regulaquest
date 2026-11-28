@@ -8,7 +8,7 @@ window.RQSimPreview = (function () {
   async function world(force) {
     if (W && !force) return W;
     const c = await rpc('rq_sim_catalog', {}), live = L => (L || []).filter(x => !x.archived);
-    W = { config: c.config, subjects: live(c.subjects), products: live(c.products), models: live(c.models), units: live(c.units), relations: c.relations || [], deliveries: c.deliveries || [] };
+    W = { config: c.config, subjects: live(c.subjects), products: live(c.products), models: live(c.models), units: live(c.units), relations: c.relations || [], deliveries: c.deliveries || [], staff: live(c.staff), trainings: c.trainings || [], unit_events: c.unit_events || [] };
     return W;
   }
   // Ukázkový stav: start (seed) a posun o N dní; příprava se přeskočí
@@ -31,7 +31,7 @@ window.RQSimAreas = (function () {
   const H = s => esc(s == null ? '' : String(s));
   async function load(force) { if (!AREAS || force) AREAS = await rpc('rq_sim_areas', {}); if (!sel || !AREAS.some(a => a.id === sel)) sel = AREAS[0]?.id || null; return AREAS; }
   const area = id => (AREAS || []).find(a => a.id === (id || sel)) || null;
-  const PT = { dashboard: 'Přehled', cases: 'Případy (určí scénář)', products: 'Produkty a dodávky (výrobce)', mail: 'Události / pošta', journal: 'Deník', sent: 'Odeslané', docs: 'Dokumentace (podklady)', evidence: 'Evidence ZP subjektu', directory: 'Adresář subjektů', spis: 'Spis (údaje o rolích – určí scénář)', text: 'Text' };
+  const PT = { dashboard: 'Přehled', cases: 'Případy (určí scénář)', products: 'Produkty a dodávky (výrobce)', requests: 'Požadavky (objednávky)', staff: 'Personál a instruktáže', metrology: 'Metrologie', radiation: 'Ionizující záření', mail: 'Události / pošta', journal: 'Deník', sent: 'Odeslané', docs: 'Dokumentace (podklady)', evidence: 'Evidence ZP subjektu', directory: 'Adresář subjektů', spis: 'Spis (údaje o rolích – určí scénář)', text: 'Text' };
 
   // hlavička stránky Simulace: záložky oblastí + podzáložky
   function head(scenarios) {
@@ -81,6 +81,7 @@ window.RQSimAreas = (function () {
         ${p.type === 'directory' ? `<div class="se-line"><span>Typy subjektů:</span>${checks(`environment.panels.${i}.types`, types, p.types)}</div><div class="se-line"><span>Sloupce:</span>${checks(`environment.panels.${i}.fields`, subjF, p.fields)}</div>` : ''}
         ${p.type === 'text' ? `<label class="se-f"><span>Text</span><textarea class="input" rows="4" data-ek="environment.panels.${i}.body">${H(p.body)}</textarea></label>` : ''}
         ${p.type === 'products' ? '<p class="fine">Výrobky a dodávky výrobce v roli organizace (z katalogu). Scénář může přehled dodávek odkrýt až po úkonu.</p>' : ''}
+        ${['staff', 'metrology', 'radiation', 'requests'].includes(p.type) ? '<p class="fine">Obsah z katalogu (organizace v hlavičce) a z průběhu simulace. Scénář může záložku skrýt (zapínatelné části).</p>' : ''}
         ${p.type === 'cases' ? '<p class="fine">Případy a údaje, které student určuje, definuje každý scénář (záložka Případy v editoru).</p>' : ''}
         ${p.type === 'spis' ? '<p class="fine">Které údaje a v jakém režimu (viditelné / na vyžádání / určí student) určuje každý scénář v záložce Pohled studenta.</p>' : ''}</details>`).join('')}
       <div class="se-addbar"><select class="select" data-eadd><option value="">+ Záložka…</option>${Object.entries(PT).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>

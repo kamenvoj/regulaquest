@@ -166,11 +166,34 @@ window.RQSimCat = (function () {
       <h3>Kusy u tohoto subjektu (${units.length})</h3>
       ${units.length ? `<table class="sc-tbl"><tr><th>Výrobek</th><th>Výrobní číslo</th><th>Umístění</th><th>Stav</th><th></th></tr>${units.map(u => `<tr class="${u.archived ? 'arch' : ''}"><td>${H(modelName(model(u.model_id)))}</td><td>${H(u.data.sn)}</td><td>${H(u.data.umisteni)}</td><td>${H(u.data.stav)}</td><td><button class="btn tiny" data-unit="${H(u.id)}">Upravit</button></td></tr>`).join('')}</table>` : '<p class="fine">Žádné kusy.</p>'}
       <div class="sc-add"><select class="select" data-newunit-m><option value="">Výrobek…</option>${C.models.filter(m => !m.archived).map(m => `<option value="${H(m.id)}">${H(modelName(m))}</option>`).join('')}</select><button class="btn" data-newunit>+ Kus</button></div>
+      ${s.type === 'poskytovatel' || (C.staff || []).some(x => x.holder_id === s.id) ? staffSection(s) : ''}
       <h3>Vztahy</h3>${relTable(out, true)}
       <div class="sc-add"><select class="select" data-newrel-k><option value="">Druh vztahu…</option>${(cfg().relation_kinds || []).map(k => `<option value="${H(k.id)}">${H(k.label)}</option>`).join('')}</select>
         <select class="select" data-newrel-t disabled><option value="">nejdřív zvolte druh</option></select><button class="btn" data-newrel>+ Vztah</button></div>
       ${inc.length ? `<h3>Vztahy k tomuto subjektu</h3>${relTable(inc, false)}` : ''}`;
   }
+  // personál poskytovatele (jen role, bez jmen) a jeho instruktáže
+  function staffSection(s) {
+    const L = (C.staff || []).filter(x => x.holder_id === s.id), mods = C.models.filter(m => !m.archived);
+    return `<h3>Personál a instruktáže (${L.length})</h3><p class="fine">Jen role, bez jmen (např. „Sestra ARO 1“).</p>
+      <table class="sc-tbl"><tr><th>Pracovník (role)</th><th>Oddělení</th><th>Instruktáže</th><th></th></tr>${L.map(x => `<tr data-staff="${H(x.id)}"><td><input class="input" data-sk="role" value="${H(x.role)}"></td><td><input class="input" data-sk="department" value="${H(x.department)}"></td>
+        <td>${(C.trainings || []).filter(t => t.staff_id === x.id).map(t => `<span class="se-chip">${H(model(t.model_id)?.name || t.model_id)} · ${H(fmtDate(t.trained))}${t.by_id ? ' · ' + H(sub(t.by_id)?.name || '') : ''}<button data-trdel="${t.id}">×</button></span>`).join(' ')}
+          <span class="sc-add"><select class="select tiny" data-trm><option value="">+ instruktáž na…</option>${mods.map(m => `<option value="${H(m.id)}">${H(m.name)}</option>`).join('')}</select><input class="input tiny" type="date" data-trd><select class="select tiny" data-trb><option value="">kým…</option>${C.subjects.filter(z => !z.archived).map(z => `<option value="${H(z.id)}">${H(z.name)}</option>`).join('')}</select><button class="btn tiny" data-tradd>Přidat</button></span></td>
+        <td><button class="btn tiny danger" data-stdel="${H(x.id)}">×</button></td></tr>`).join('')}</table>
+      <div class="sc-add"><input class="input" data-newst-r placeholder="Role, např. Sestra ARO 3"><input class="input" data-newst-d placeholder="Oddělení"><button class="btn" data-newst>+ Pracovník</button></div>`;
+  }
+  function bindStaff(el, s) {
+    el.querySelectorAll('[data-staff]').forEach(tr => {
+      tr.querySelectorAll('[data-sk]').forEach(inp => inp.onchange = async () => { try { await rpc('rq_sim_staff_save', { p_id: tr.dataset.staff, p_patch: { [inp.dataset.sk]: inp.value } }); flash(inp); } catch (e) { toast(e.message, true); } });
+      tr.querySelector('[data-tradd]').onclick = () => { const m = tr.querySelector('[data-trm]').value; if (!m) return toast('Vyberte výrobek.', true);
+        act(rpc('rq_sim_training_save', { p_id: null, p_patch: { staff_id: tr.dataset.staff, model_id: m, trained: tr.querySelector('[data-trd]').value, by_id: tr.querySelector('[data-trb]').value } }), 'Instruktáž přidána.'); };
+    });
+    el.querySelectorAll('[data-trdel]').forEach(b => b.onclick = () => act(rpc('rq_sim_training_delete', { p_id: +b.dataset.trdel }), 'Instruktáž odebrána.'));
+    el.querySelectorAll('[data-stdel]').forEach(b => b.onclick = () => { if (confirm('Smazat pracovníka i jeho instruktáže?')) act(rpc('rq_sim_staff_delete', { p_id: b.dataset.stdel }), 'Smazáno.'); });
+    el.querySelector('[data-newst]')?.addEventListener('click', () => { const r = el.querySelector('[data-newst-r]').value.trim(); if (!r) return toast('Zadejte roli.', true);
+      act(rpc('rq_sim_staff_save', { p_id: null, p_patch: { holder_id: s.id, role: r, department: el.querySelector('[data-newst-d]').value.trim() } }), 'Pracovník přidán.'); });
+  }
+  const EV_KINDS = ['Instalace', 'BTK', 'Oprava', 'Elektrorevize', 'Ověření', 'Kalibrace', 'Přejímací zkouška', 'Zkouška dlouhodobé stability', 'Zkouška provozní stálosti', 'Aktualizace SW', 'Vyřazení'];
   function relDetails(r) {
     const fs = [...(cfg().relation_fields || []), ...(rk(r.kind).fields || [])];
     return fs.filter(f => r.data?.[f.id] !== undefined && r.data[f.id] !== '').map(f => `${H(f.label)}: ${H(listVal(f, r.data[f.id]))}`).join(' · ');
@@ -207,6 +230,7 @@ window.RQSimCat = (function () {
     el.querySelector('[data-newrel]').onclick = () => { if (!kSel.value || !tSel.value) return toast('Zvolte druh vztahu a cíl.', true);
       act(rpc('rq_sim_rel_save', { p_id: null, p_patch: { subject_id: s.id, kind: kSel.value, target_kind: rk(kSel.value).target, target_id: tSel.value, data: {} } }).then(id => relDialog({ id })), null); };
     el.querySelectorAll('[data-rel]').forEach(b => b.onclick = () => relDialog(C.relations.find(r => r.id === +b.dataset.rel)));
+    bindStaff(el, s);
     el.querySelectorAll('[data-reldel]').forEach(b => b.onclick = () => { if (confirm('Smazat vztah?')) act(rpc('rq_sim_rel_delete', { p_id: +b.dataset.reldel }), 'Vztah smazán.'); });
   }
   function dialog(title, inner, onBind) {
@@ -222,9 +246,17 @@ window.RQSimCat = (function () {
     const m = model(u.model_id);
     dialog(`Kus – ${modelName(m)}`, `<div class="sc-fields">${(cfg().unit_fields || []).map(f => fieldInput(f, u.data?.[f.id], f.id)).join('')}
       <label class="sc-f"><span>U subjektu</span><select class="select" data-holder><option value="">—</option>${C.subjects.filter(s => !s.archived).map(s => `<option value="${H(s.id)}"${s.id === u.holder_id ? ' selected' : ''}>${H(s.name)}</option>`).join('')}</select></label></div>
+      <h3>Historie kusu</h3><table class="sc-tbl"><tr><th>Datum</th><th>Úkon</th><th>Kdo</th><th>Výsledek</th><th>Poznámka</th><th></th></tr>${(C.unit_events || []).filter(e => e.unit_id === u.id).map(e => `<tr data-uev="${e.id}"><td><input class="input" type="date" data-ek="happened" value="${H(e.happened || '')}"></td>
+        <td><select class="select" data-ek="kind">${[...new Set([...EV_KINDS, e.kind])].map(k => `<option${k === e.kind ? ' selected' : ''}>${H(k)}</option>`).join('')}</select></td>
+        <td><select class="select" data-ek="by_id"><option value=""></option>${C.subjects.filter(z => !z.archived || z.id === e.by_id).map(z => `<option value="${H(z.id)}"${z.id === e.by_id ? ' selected' : ''}>${H(z.name)}</option>`).join('')}</select></td>
+        <td><input class="input" data-ek="result" value="${H(e.result)}" style="width:100px"></td><td><input class="input" data-ek="note" value="${H(e.note)}"></td><td><button class="btn tiny danger" data-uevdel="${e.id}">×</button></td></tr>`).join('')}</table>
+      <p><button class="btn tiny" data-uevadd>+ záznam do historie</button></p>
       <p><button class="btn tiny" data-uarch>${u.archived ? 'Obnovit' : 'Archivovat kus'}</button> <button class="btn tiny danger" data-udel>Smazat kus</button></p>`, box => {
       bindFields(box, () => u.data, async d => { u.data = d; await save('unit', u.id, { data: d }); }, null, cfg().unit_fields);
       box.querySelector('[data-holder]').onchange = async e => { try { await save('unit', u.id, { holder_id: e.target.value }); flash(e.target); } catch (er) { toast(er.message, true); } };
+      box.querySelectorAll('[data-uev]').forEach(tr => tr.querySelectorAll('[data-ek]').forEach(inp => inp.onchange = async () => { try { await rpc('rq_sim_unit_event_save', { p_id: +tr.dataset.uev, p_patch: { [inp.dataset.ek]: inp.value } }); flash(inp); } catch (e) { toast(e.message, true); } }));
+      box.querySelectorAll('[data-uevdel]').forEach(b => b.onclick = async () => { await rpc('rq_sim_unit_event_delete', { p_id: +b.dataset.uevdel }); await load(true); unitDialog(C.units.find(x => x.id === u.id)); });
+      box.querySelector('[data-uevadd]').onclick = async () => { await rpc('rq_sim_unit_event_save', { p_id: null, p_patch: { unit_id: u.id, kind: 'BTK' } }); await load(true); unitDialog(C.units.find(x => x.id === u.id)); };
       box.querySelector('[data-uarch]').onclick = async () => { await save('unit', u.id, { archived: !u.archived }); box.querySelector('[data-x]').click(); };
       box.querySelector('[data-udel]').onclick = async () => { if (!confirm('Smazat kus?')) return; try { await rpc('rq_sim_cat_delete', { p_kind: 'unit', p_id: u.id }); box.querySelector('[data-x]').click(); } catch (e) { toast(e.message, true); } };
     });

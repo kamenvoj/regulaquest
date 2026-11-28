@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const H = s => (root.esc ? root.esc(s == null ? '' : String(s)) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]));
-  const PANEL = { dashboard: 'Přehled', cases: 'Případy', products: 'Produkty a dodávky', mail: 'Pošta', spis: 'Spis', evidence: 'Evidence', directory: 'Adresář', text: 'Podklady', journal: 'Deník', sent: 'Odeslané', docs: 'Dokumentace' };
+  const PANEL = { dashboard: 'Přehled', cases: 'Případy', products: 'Produkty a dodávky', requests: 'Požadavky', staff: 'Personál', metrology: 'Metrologie', radiation: 'Ionizující záření', mail: 'Pošta', spis: 'Spis', evidence: 'Evidence', directory: 'Adresář', text: 'Podklady', journal: 'Deník', sent: 'Odeslané', docs: 'Dokumentace' };
   const VIEW_TYPES = Object.keys(PANEL);
   const fmtPlain = v => { if (v === true) return 'ano'; if (v === false) return 'ne'; if (v == null || v === '') return '—'; if (Array.isArray(v)) return v.map(x => typeof x === 'object' ? Object.values(x).join(' ') : x).join(', ');
     if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) { const [y, m, d] = v.split('-'); return `${+d}. ${+m}. ${y}`; } return String(v); };
@@ -16,7 +16,7 @@
   function ui(def, area) {
     const env = (area && area.environment) || {}, own = def.ui && Array.isArray(def.ui.panels) && def.ui.panels.length && def.ui.inherit !== true;
     const cfg = (def.ui && def.ui.cfg) || {};
-    const panels = own ? def.ui.panels : (env.panels || []).map(p => ({ ...p, ...(cfg[p.id] || {}) }));
+    const panels = (own ? def.ui.panels : (env.panels || []).map(p => ({ ...p, ...(cfg[p.id] || {}) }))).filter(p => !p.hidden);
     return { panels, own: !!own, terms: { actions: 'Co uděláte', ...(env.terms || {}), ...((def.ui && def.ui.terms) || {}) },
       student_role: (def.ui && def.ui.student_role) || env.student_role || '', org_role: (def.ui && def.ui.org_role) || env.org_role || '',
       journal_strip: (def.ui && def.ui.journal_strip) ?? env.journal_strip ?? false, kinds: env.kinds || [] };
@@ -113,6 +113,62 @@
       <tr class="sum"><td colspan="4"><b>Celkem (podle filtru)</b></td><td><b>${L.reduce((a, d) => a + (d.quantity || 0), 0)}</b></td><td></td></tr></table>
       ${units.length ? `<h3 class="sim-h3">Jednotlivě evidované kusy</h3><table class="sim-tbl wide"><tr><th>Výrobní číslo</th><th>Výrobek</th><th>U koho</th><th>Verze SW</th><th>Stav</th></tr>${units.map(u => { const m = RQSim.merged(w, 'unit', u.id) || {}; return `<tr><td>${H(m.sn || '')}</td><td>${H(m.vyrobek || '')}</td><td>${H(m.drzitel || '')}</td><td>${H(fmtPlain(m.sw))}</td><td>${H(fmtPlain(m.stav))}</td></tr>`; }).join('')}</table>` : ''}`}`;
   }
+
+  // ---------- Správa ZP: evidence s kartou přístroje, personál, požadavky, metrologie, ionizující záření ----------
+  const sname = (w, id) => (w.subjects || []).find(x => x.id === id)?.name || id || '—';
+  const addMonths = (iso, m) => { if (!iso || !m) return null; const x = new Date(iso + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + Number(m)); return x.toISOString().slice(0, 10); };
+  function dueCell(def, st, last, months) {
+    const due = addMonths(last, months), now = RQSim.today(def, st.t);
+    if (!def.show_deadlines || !due) return '';
+    return ` <small class="${now && due < now ? 'sim-over' : 'muted'}">(další ${H(fmtPlain(due))}${now && due < now ? ' – po termínu' : ''})</small>`;
+  }
+  function unitCard(def, st, uid) {
+    const w = def.world || {}, m = RQSim.merged(w, 'unit', uid) || {}, ev = (w.unit_events || []).filter(e => e.unit_id === uid).slice().sort((a, b) => String(b.happened).localeCompare(String(a.happened)));
+    const tr = (w.trainings || []).filter(t => t.model_id === m.model_id && (w.staff || []).some(s => s.id === t.staff_id && s.holder_id === m.holder_id));
+    const row = (l, v, extra) => `<tr><th>${H(l)}</th><td>${H(fmtPlain(v))}${extra || ''}</td></tr>`;
+    return `<p><button type="button" class="btn small" data-unit="">← Zpět na evidenci</button></p>
+      <div class="sim-card2"><h3>${H(m.vyrobek || '')} · ${H(m.sn || '')}</h3><table class="sim-tbl">
+        ${row('Inventární číslo', m.inv)}${row('Výrobce', m.vyrobce)}${row('Druh', m.produkt)}${row('Třída', m.trida)}${row('Umístění', m.umisteni)}${row('Stav', m.stav)}${row('Vlastnictví', m.vlastnictvi)}
+        ${row('Verze SW', m.sw)}${row('Instalace', m.instalace)}${row('Interval BTK (měsíce)', m.btk)}${row('Poslední BTK', m.btk_posl, dueCell(def, st, m.btk_posl, m.btk))}
+        ${m.revize ? row('Interval elektrorevize (měsíce)', m.revize) + row('Poslední elektrorevize', m.revize_posl, dueCell(def, st, m.revize_posl, m.revize)) : ''}
+        ${m.mereni ? row('Poslední ověření / kalibrace', m.overeni_posl) : ''}${m.izz ? row('Kategorie zdroje IZ', m.izz_kat) : ''}</table>
+      <h4 class="sim-h4">Historie</h4><table class="sim-tbl wide"><tr><th>Datum</th><th>Úkon</th><th>Kdo</th><th>Výsledek</th><th>Poznámka</th></tr>
+        ${ev.map(e => `<tr><td>${H(fmtPlain(e.happened))}</td><td>${H(e.kind)}</td><td>${H(sname(w, e.by_id))}</td><td>${H(e.result || '')}</td><td>${H(e.note || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Bez záznamů.</td></tr>'}</table>
+      <h4 class="sim-h4">Proškolený personál na tento výrobek</h4><ul class="sim-links">${tr.map(t => `<li>${H((w.staff || []).find(s => s.id === t.staff_id)?.role || '')} – ${H(fmtPlain(t.trained))}, ${H(sname(w, t.by_id))}</li>`).join('') || '<li class="muted">nikdo</li>'}</ul></div>`;
+  }
+  function evidence(def, st, p, U, o) {
+    const w = def.world || {}, holder = st.cast?.[p.role || U.org_role];
+    if (o.unit && (w.units || []).some(u => u.id === o.unit && u.holder_id === holder)) return unitCard(def, st, o.unit);
+    const units = (w.units || []).filter(u => u.holder_id === holder), fs = p.fields || ['sn', 'umisteni', 'stav'];
+    return `<p class="muted">${H(p.intro ? T(def, st, p.intro) : 'Evidence zdravotnických prostředků – ' + (RQSim.attr(def, st, p.role || U.org_role, 'name') || ''))}. Kliknutím na řádek otevřete kartu přístroje.</p><table class="sim-tbl wide"><tr><th>Prostředek</th>${fs.map(f => `<th>${H(fieldLabel(def, f))}</th>`).join('')}</tr>
+      ${units.map(u => { const m = RQSim.merged(w, 'unit', u.id) || {}; return `<tr class="sim-row" data-unit="${H(u.id)}"><td><b>${H(m.vyrobek || '')}</b><br><small class="muted">${H(m.vyrobce || '')}${m.mereni ? ' · měřidlo' : ''}${m.izz ? ' · zdroj IZ' : ''}</small></td>${fs.map(f => `<td>${H(fmtPlain(m[f]))}${f === 'btk_posl' ? dueCell(def, st, m.btk_posl, m.btk) : f === 'revize_posl' ? dueCell(def, st, m.revize_posl, m.revize) : ''}</td>`).join('')}</tr>`; }).join('') || `<tr><td colspan="${fs.length + 1}" class="muted">${(p.role || U.org_role) ? 'Žádné záznamy.' : 'Scénář zatím neurčil, čí evidence se zobrazí.'}</td></tr>`}</table>`;
+  }
+  function staff(def, st, p, U) {
+    const w = def.world || {}, holder = st.cast?.[p.role || U.org_role], L = (w.staff || []).filter(s => s.holder_id === holder);
+    const mname = id => (w.models || []).find(m => m.id === id)?.name || id;
+    return `<table class="sim-tbl wide"><tr><th>Pracovník</th><th>Oddělení</th><th>Instruktáže</th></tr>${L.map(s => { const tr = (w.trainings || []).filter(t => t.staff_id === s.id);
+      return `<tr><td><b>${H(s.role)}</b></td><td>${H(s.department || '')}</td><td>${tr.map(t => `${H(mname(t.model_id))} – ${H(fmtPlain(t.trained))} (${H(sname(w, t.by_id))})`).join('<br>') || '<span class="muted">žádná</span>'}</td></tr>`; }).join('') || '<tr><td colspan="3" class="muted">Žádný personál.</td></tr>'}</table>`;
+  }
+  function requests(def, st) {
+    const w = def.world || {}, rows = [];
+    (st.pending || []).forEach(x => { const a = (def.actions || []).find(y => y.id === x.id); if (a && a.pick) rows.push({ a, who: x.payload?.pick, t: x.due - (a.days || 0) * 24, state: `probíhá – hotovo za ${dur(Math.max(0, x.due - st.t))}` }); });
+    (st.sent || []).forEach(x => { const a = (def.actions || []).find(y => y.id === x.id); if (a && a.pick && !rows.some(r => r.a.id === a.id && r.state.startsWith('probíhá'))) rows.push({ a, who: x.payload?.pick, t: x.t, state: 'vyřízeno' }); });
+    return `<table class="sim-tbl wide"><tr><th>Požadavek</th><th>Komu</th><th>Zadáno</th><th>Stav</th></tr>${rows.map(r => `<tr><td>${H(T(def, st, r.a.label))}</td><td>${H(sname(w, r.who))}</td><td>${H(clock(def, r.t))}</td><td>${H(r.state)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Zatím žádné požadavky. Zadáte je úkony vpravo.</td></tr>'}</table>`;
+  }
+  const lastEv = (w, uid, kinds) => (w.unit_events || []).filter(e => e.unit_id === uid && kinds.includes(e.kind)).sort((a, b) => String(b.happened).localeCompare(String(a.happened)))[0];
+  function metrology(def, st, p, U) {
+    const w = def.world || {}, holder = st.cast?.[p.role || U.org_role], units = (w.units || []).filter(u => u.holder_id === holder).map(u => RQSim.merged(w, 'unit', u.id)).filter(m => m && m.mereni);
+    return `<p class="muted">Prostředky s měřicí funkcí v evidenci.</p><table class="sim-tbl wide"><tr><th>Měřidlo</th><th>Měřená veličina</th>${p.show_class ? '<th>Stanovené</th>' : ''}<th>Poslední ověření / kalibrace</th><th>Kdo</th><th>Umístění</th></tr>
+      ${units.map(m => { const e = lastEv(w, m.id, ['Ověření', 'Kalibrace']); return `<tr class="sim-row" data-unitgo="${H(m.id)}"><td><b>${H(m.vyrobek)}</b><br><small class="muted">${H(m.sn || '')}</small></td><td>${H(fmtPlain(m.velicina))}</td>${p.show_class ? `<td>${H(fmtPlain(m.stanovene))}</td>` : ''}<td>${H(fmtPlain(e?.happened || m.overeni_posl))}${e ? ` <small class="muted">(${H(e.kind.toLowerCase())})</small>` : ''}</td><td>${H(e ? sname(w, e.by_id) : '—')}</td><td>${H(fmtPlain(m.umisteni))}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">Žádná měřidla.</td></tr>'}</table>`;
+  }
+  function radiation(def, st, p, U) {
+    const w = def.world || {}, role = p.role || U.org_role, holder = st.cast?.[role], o = RQSim.merged(w, 'subject', holder) || {};
+    const units = (w.units || []).filter(u => u.holder_id === holder).map(u => RQSim.merged(w, 'unit', u.id)).filter(m => m && m.izz);
+    const d = (m, kinds, f) => { const e = lastEv(w, m.id, kinds); return e ? `${H(fmtPlain(e.happened))}<br><small class="muted">${H(sname(w, e.by_id))}</small>` : H(fmtPlain(m[f])); };
+    return `<div class="sim-card2"><h3>Radiační ochrana – ${H(o.name || '')}</h3><table class="sim-tbl"><tr><th>Režim podle atomového zákona</th><td>${H(fmtPlain(o.ro_rezim))}</td></tr><tr><th>Ustanovená osoba</th><td>${H(fmtPlain(o.ro_osoba))}</td></tr><tr><th>Kategorie pracoviště</th><td>${H(fmtPlain(o.ro_kat))}</td></tr><tr><th>Klinický radiologický fyzik</th><td>${H(fmtPlain(o.krf))}</td></tr></table></div>
+      <table class="sim-tbl wide"><tr><th>Zdroj</th><th>Kategorie</th><th>Přejímací zkouška</th><th>Dlouhodobá stabilita (interval)</th><th>Provozní stálost</th></tr>
+      ${units.map(m => `<tr class="sim-row" data-unitgo="${H(m.id)}"><td><b>${H(m.vyrobek)}</b><br><small class="muted">${H(m.sn || '')} · ${H(fmtPlain(m.umisteni))}</small></td><td>${H(fmtPlain(m.izz_kat))}</td><td>${d(m, ['Přejímací zkouška'], '')}</td><td>${d(m, ['Zkouška dlouhodobé stability'], 'zds_posl')}<br><small class="muted">${m.zds ? 'každých ' + H(m.zds) + ' měs.' : ''}</small></td><td>${d(m, ['Zkouška provozní stálosti'], 'zps_posl')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Žádné zdroje ionizujícího záření.</td></tr>'}</table>`;
+  }
   function panel(def, st, p, U, o) {
     const w = def.world || {};
     if (p.type === 'dashboard') return dashboard(def, st, U, o);
@@ -133,6 +189,11 @@
           : fd?.options?.length ? `<select class="input" data-det="${H(k)}"><option value=""></option>${fd.options.map(x => `<option${x === cur ? ' selected' : ''}>${H(x)}</option>`).join('')}</select>`
           : `<input class="input" ${fd?.type === 'number' ? 'type="number" step="any"' : fd?.type === 'date' ? 'type="date"' : ''} data-det="${H(k)}" value="${H(cur ?? '')}">`;
         return `<tr class="det"><th>${lab}<small>určíte vy</small></th><td>${inp}</td></tr>`; }).join('')}</table></div>`; }).join('') || '<p class="muted">Spis je prázdný.</p>';
+    if (p.type === 'evidence' && (p.card !== false)) return evidence(def, st, p, U, o);
+    if (p.type === 'staff') return staff(def, st, p, U);
+    if (p.type === 'requests') return requests(def, st);
+    if (p.type === 'metrology') return metrology(def, st, p, U);
+    if (p.type === 'radiation') return radiation(def, st, p, U);
     if (p.type === 'evidence') { const holder = st.cast?.[p.role], units = (w.units || []).filter(u => u.holder_id === holder), fs = p.fields || ['sn', 'umisteni', 'stav'];
       return `<p class="muted">${H(p.intro ? T(def, st, p.intro) : 'Evidence zdravotnických prostředků – ' + (RQSim.attr(def, st, p.role, 'name') || ''))}</p><table class="sim-tbl wide"><tr><th>Prostředek</th>${fs.map(f => `<th>${H(fieldLabel(def, f))}</th>`).join('')}</tr>
         ${units.map(u => { const m = RQSim.merged(w, 'unit', u.id) || {}; return `<tr><td><b>${H(m.vyrobek || '')}</b><br><small class="muted">${H(m.vyrobce || '')}</small></td>${fs.map(f => `<td>${H(fmtPlain(m[f]))}</td>`).join('')}</tr>`; }).join('') || `<tr><td colspan="${fs.length + 1}" class="muted">${p.role ? 'Žádné záznamy.' : 'Scénář zatím neurčil, čí evidence se zobrazí.'}</td></tr>`}</table>`; }
@@ -184,6 +245,8 @@
     box.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { o.kind = b.dataset.kind; redraw(); });
     box.querySelectorAll('[data-jf]').forEach(b => b.onclick = () => { o.jf = b.dataset.jf; redraw(); });
     box.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => { o.doc = b.dataset.doc; redraw(); });
+    box.querySelectorAll('[data-unit]').forEach(r => r.onclick = () => { o.unit = r.dataset.unit || null; redraw(); });
+    box.querySelectorAll('[data-unitgo]').forEach(r => r.onclick = () => { const U = ui(o.def, o.area), vs = U.panels.filter(p => VIEW_TYPES.includes(p.type)), k = vs.findIndex(p => p.type === 'evidence'); if (k >= 0) { o.view = k; o.unit = r.dataset.unitgo; redraw(); } });
     box.querySelectorAll('[data-pf]').forEach(sl => sl.onchange = () => { o.pf = { ...(o.pf || {}), [sl.dataset.pf]: sl.value }; redraw(); });
     box.querySelector('[data-dirq]')?.addEventListener('input', e => { const t = e.target.value.toLowerCase(); box.querySelectorAll('[data-dirrow]').forEach(r => { r.hidden = !r.dataset.dirrow.includes(t); }); });
   }

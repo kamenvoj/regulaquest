@@ -27,6 +27,17 @@ window.RQSimPacks = {
     { label: 'Prověřit podobné stížnosti (trendy)', group: 'Zjistit víc', days: 1 } ] }
 };
 
+window.RQSimPacks['sprava-zp'] = { label: 'Správa ZP', actions: [
+  { label: 'Objednat BTK přístroje', group: 'Údržba a servis', days: 2, pick: { prompt: 'Komu zadáte BTK?', types: ['servis', 'revize', 'ams'], correct: {} } },
+  { label: 'Objednat opravu přístroje', group: 'Údržba a servis', days: 3, pick: { prompt: 'Komu zadáte opravu?', types: ['servis'], correct: {} } },
+  { label: 'Objednat elektrorevizi', group: 'Údržba a servis', days: 2, pick: { prompt: 'Komu zadáte revizi?', types: ['revize', 'servis'], correct: { where: [{ field: 'typ', eq: 'revize' }] } } },
+  { label: 'Zadat ověření stanoveného měřidla', group: 'Metrologie', days: 2, pick: { prompt: 'Komu zadáte ověření?', types: ['ams', 'kalib', 'servis'], correct: { where: [{ field: 'typ', eq: 'ams' }] } } },
+  { label: 'Zadat kalibraci pracovního měřidla', group: 'Metrologie', days: 2, pick: { prompt: 'Komu zadáte kalibraci?', types: ['kalib', 'ams', 'servis'], correct: { where: [{ field: 'typ', eq: 'kalib' }] } } },
+  { label: 'Objednat zkoušku dlouhodobé stability', group: 'Ionizující záření', days: 3, pick: { prompt: 'Komu zadáte zkoušku?', types: ['hodnoceni_izz', 'servis', 'zkus'], correct: { where: [{ field: 'typ', eq: 'hodnoceni_izz' }] } } },
+  { label: 'Zajistit instruktáž obsluhy', group: 'Personál', days: 1, choice: { prompt: 'Jak zajistíte instruktáž?', options: [{ id: 'ok', label: 'Instruktáž provede výrobce / osoba jím pověřená (popř. proškolená osoba podle návodu) a zapíše se' }, { id: 'shift', label: 'Zaučení kolegou na směně' }, { id: 'none', label: 'Instruktáž není potřeba' }] } },
+  { label: 'Převzít nový přístroj', group: 'Příjem přístroje', days: 1, form: { title: 'Převzetí nového přístroje', fields: [{ id: 'kroky', label: 'Co jste při převzetí zajistili', type: 'checks', options: [{ id: 'doc', label: 'Kontrola dokumentace (návod v češtině, prohlášení o shodě, označení CE)' }, { id: 'inst', label: 'Instalace a uvedení do provozu' }, { id: 'pz', label: 'Přejímací zkouška (u zdroje IZ)' }, { id: 'instr', label: 'Instruktáž obsluhy' }, { id: 'evid', label: 'Zařazení do evidence a plán BTK' }, { id: 'none', label: 'Rovnou předat oddělení k používání' }] }] } },
+  { label: 'Nahlásit nežádoucí příhodu', group: 'Hlášení a komunikace', days: 0, form: { title: 'Hlášení nežádoucí příhody (poskytovatel)', fields: [{ id: 'komu', label: 'Komu hlásíte', type: 'checks', options: [{ id: 'sukl', label: 'SÚKL' }, { id: 'vyrobce', label: 'Výrobce' }, { id: 'dodavatel', label: 'Dodavatel / distributor' }] }, { id: 'pristroj', label: 'Co s přístrojem', type: 'select', options: [{ id: 'keep', label: 'Vyřadit z provozu a uchovat v původním stavu' }, { id: 'repair', label: 'Poslat rovnou do opravy' }, { id: 'use', label: 'Používat dál' }] }] } },
+  { label: 'Vyřadit přístroj', group: 'Údržba a servis', days: 1, form: { title: 'Vyřazení přístroje', fields: [{ id: 'kroky', label: 'Co zajistíte', type: 'checks', options: [{ id: 'evid', label: 'Záznam o vyřazení v evidenci' }, { id: 'tech', label: 'Technické zneplatnění / odvoz' }, { id: 'data', label: 'Smazání dat pacientů z přístroje' }] }] } } ] };
 window.RQSimEditor = (function () {
   let D = null, sc = null, tab = 'base', dirty = false, onBack = null, rawErr = '';
   const MODULES = { vigilance: 'Vigilance – nežádoucí příhody', obecne: 'Obecná simulace' };
@@ -347,6 +358,8 @@ window.RQSimEditor = (function () {
         <label class="se-f se-bool"><input type="checkbox" data-k="time.pause_when_closed" data-ty="bool"${t.pause_when_closed !== false ? ' checked' : ''}> Při zavřeném okně se hodiny zastaví</label>` : ''}
       ${fld('max_day', 'Konec nejpozději v den (prázdné = bez limitu)', 'num', 'data-re')}
       ${fld('clock', 'Popis času (např. „Den {d} od přijetí hlášení“)')}
+      <label class="se-f"><span>Datum dne 0 (volitelné – u hodin se ukáže datum; podle něj se počítají termíny BTK, ověření…)</span><input class="input" type="date" data-k="start_date" data-re value="${H(D.start_date || '')}"></label>
+      ${fld('show_deadlines', 'Ukazovat studentům termíny (lhůty na Přehledu, další BTK / revize v evidenci)', 'bool')}
       <h3>Konec simulace podmínkou</h3><p class="fine">Volitelné – např. „rozpočet ≤ 0“ nebo „nastala událost X“.</p>
       ${condUI('end_when', 'Simulace skončí, když…', true)}${D.end_when ? fld('end_text', 'Text při ukončení') : ''}
     </div></div>`;
@@ -501,7 +514,7 @@ window.RQSimEditor = (function () {
   }
 
   // ---------- Pohled studenta (panely) ----------
-  const PANEL = { dashboard: 'Přehled', cases: 'Případy', products: 'Produkty a dodávky (výrobce)', mail: 'Pošta a události', journal: 'Deník', sent: 'Odeslané', docs: 'Dokumentace (podklady)', spis: 'Spis (údaje o rolích)', evidence: 'Evidence ZP subjektu', directory: 'Adresář subjektů', text: 'Text / podklady' };
+  const PANEL = { dashboard: 'Přehled', cases: 'Případy', products: 'Produkty a dodávky (výrobce)', requests: 'Požadavky (objednávky)', staff: 'Personál a instruktáže', metrology: 'Metrologie', radiation: 'Ionizující záření', mail: 'Pošta a události', journal: 'Deník', sent: 'Odeslané', docs: 'Dokumentace (podklady)', spis: 'Spis (údaje o rolích)', evidence: 'Evidence ZP subjektu', directory: 'Adresář subjektů', text: 'Text / podklady' };
   const MODES = [['visible', 'Viditelné'], ['request', 'Na vyžádání'], ['student', 'Určí student']];
   const curArea = () => window.RQSimAreas ? RQSimAreas.area(D.module) : null;
   const inherits = () => !(D.ui && Array.isArray(D.ui.panels) && D.ui.panels.length && D.ui.inherit !== true);
@@ -512,6 +525,7 @@ window.RQSimEditor = (function () {
     const subjF = kindFields('subject').filter(f => f.id !== 'name');
     const checks = (key, list, on) => `<span class="se-checks" data-uichk="${H(key)}">${list.map(f => `<label><input type="checkbox" value="${H(f.id)}"${(on || []).includes(f.id) ? ' checked' : ''}> ${H(f.label)}</label>`).join('')}</span>`;
     if (p.type === 'text') return fld(`${base}.body`, 'Text (lze značky {role.pole})', 'area', 6);
+    if (p.type === 'metrology') return `<label class="se-f se-bool"><input type="checkbox" data-k="${base}.show_class" data-ty="bool" data-re${p.show_class ? ' checked' : ''}> Ukazovat sloupec „Stanovené“ (jinak to student musí určit sám)</label>`;
     if (p.type === 'products') return `<label class="se-f"><span>Přehled dodávek odkrýt až po akci (prázdné = hned)</span><select class="select" data-k="${base}.requires" data-re>${opt(acts(), p.requires, '— hned —')}</select></label>
       ${inherited ? '' : `<label class="se-f"><span>Výrobce (role)</span><select class="select" data-k="${base}.role" data-re>${opt((D.roles || []).filter(r => r.kind === 'subject').map(r => ({ id: r.id, label: r.label || r.id })), p.role, '— organizace z prostředí —')}</select></label>`}`;
     if (p.type === 'evidence') return `<label class="se-f"><span>Evidence kterého subjektu (role)${inherited ? ' – prázdné = podle oblasti' : ''}</span><select class="select" data-k="${base}.role" data-re>${opt((D.roles || []).filter(r => r.kind === 'subject').map(r => ({ id: r.id, label: r.label || r.id })), p.role, inherited ? '— podle oblasti —' : '— role —')}</select></label>
@@ -538,7 +552,9 @@ window.RQSimEditor = (function () {
       ${warn.length ? `<ul class="warn">${warn.map(x => `<li>${H(x)}</li>`).join('')}</ul>` : ''}
       ${inh ? `${(env.panels || []).length ? '' : '<p class="fine">Oblast nemá žádné záložky – student uvidí klasický pohled (pošta, zpráva, úkony).</p>'}
         ${(env.panels || []).map(p => { const base = `ui.cfg.${p.id}`, mp = { ...p, ...(get(base) || {}) }, body = panelCfg(base, mp, true);
-          return `<details class="se-card"${openSet.has('uic.' + p.id) ? ' open' : ''} data-open-key="uic.${H(p.id)}"><summary><b>${H(p.label || PANEL[p.type])}</b> <span class="fine">${H(PANEL[p.type] || p.type)}${body ? ' · scénář doplňuje' : ''}</span></summary>${body || '<p class="fine">Obsah plní automaticky simulace (zprávy, deník, odeslané dokumenty…).</p>'}</details>`; }).join('')}`
+          return `<details class="se-card"${openSet.has('uic.' + p.id) ? ' open' : ''} data-open-key="uic.${H(p.id)}"><summary><b>${H(p.label || PANEL[p.type])}</b> <span class="fine">${H(PANEL[p.type] || p.type)}${mp.hidden ? ' · <b>v tomto scénáři skrytá</b>' : body ? ' · scénář doplňuje' : ''}</span></summary>
+            <label class="se-f se-bool"><input type="checkbox" data-k="${base}.hidden" data-ty="bool" data-re${mp.hidden ? ' checked' : ''}> Skrýt tuto záložku v tomto scénáři</label>
+            ${mp.hidden ? '' : body || '<p class="fine">Obsah plní automaticky simulace a katalog (zprávy, deník, evidence…).</p>'}</details>`; }).join('')}`
       : `${P.map((p, i) => `<details class="se-card"${openSet.has('ui.' + i) ? ' open' : ''} data-open-key="ui.${i}"><summary><b>${H(p.label || PANEL[p.type])}</b> <span class="fine">${H(PANEL[p.type] || p.type)}</span>
           <span class="se-move"><button class="btn tiny" data-mv="ui.panels.${i}.-1">↑</button><button class="btn tiny" data-mv="ui.panels.${i}.1">↓</button></span></summary>
           ${fld(`ui.panels.${i}.label`, 'Název záložky')}${panelCfg(`ui.panels.${i}`, p, false)}
@@ -840,7 +856,7 @@ window.RQSimEditor = (function () {
     events: [], rules: [], outcomes: [{ min: 90, label: 'Výborně zvládnuto', text: '' }, { min: 65, label: 'Zvládnuto s výhradami', text: '' }, { min: 0, label: 'Nezvládnuto', text: '' }] });
   async function loadWorld() {
     try { const c = await rpc('rq_sim_catalog', {}); const live = L => (L || []).filter(x => !x.archived);
-      WORLD = { config: c.config, subjects: live(c.subjects), products: live(c.products), models: live(c.models), units: live(c.units), relations: c.relations || [], deliveries: c.deliveries || [] };
+      WORLD = { config: c.config, subjects: live(c.subjects), products: live(c.products), models: live(c.models), units: live(c.units), relations: c.relations || [], deliveries: c.deliveries || [], staff: live(c.staff), trainings: c.trainings || [], unit_events: c.unit_events || [] };
       if (D) render(); } catch (e) { toast('Katalog se nepodařilo načíst: ' + e.message, true); }
   }
   function open(scenario, back, opts = {}) {

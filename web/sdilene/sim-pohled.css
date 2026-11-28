@@ -123,3 +123,5 @@
 .sim-filters label{display:flex;gap:6px;align-items:center}
 .sim-filters .input{width:auto;min-width:110px;padding:4px 8px}
 .sim-tbl tr.sum td{border-top:2px solid #cfdcde;background:#f6faf9}
+.sim-row{cursor:pointer}.sim-row:hover td{background:#f1f7f6}
+.sim-over{color:#b42318;font-weight:700}

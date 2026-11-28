@@ -793,10 +793,23 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(self.call('rq_feedback_admin')[0]['status'], 'done')
         self.as_user(STUDENT); self.fails('', 'rq_usage_report')
 
+    def test_sim_staff(self):
+        self.as_user(ADMIN)
+        cat = self.call('rq_sim_catalog')
+        self.assertEqual(len([x for x in cat['staff'] if x['holder_id'] == 's-lipovec']), 5)
+        oid = self.call('rq_sim_staff_save', None, {'holder_id': 's-lipovec', 'role': 'Sestra JIP', 'department': 'JIP'})
+        self.assertTrue(oid.startswith('o-'))
+        tid = self.call('rq_sim_training_save', None, {'staff_id': oid, 'model_id': 'v-radsim-m1', 'trained': '2026-01-05'})
+        eid = self.call('rq_sim_unit_event_save', None, {'unit_id': 'k-lip-rtg-01', 'kind': 'oprava', 'happened': '2026-03-01'})
+        w = self.call('rq_sim_catalog')
+        self.assertTrue(any(x['id'] == tid for x in w['trainings']) and any(x['id'] == eid for x in w['unit_events']))
+        self.call('rq_sim_unit_event_delete', eid); self.call('rq_sim_training_delete', tid); self.call('rq_sim_staff_delete', oid)
+        self.as_user(STUDENT); self.fails('', 'rq_sim_staff_save', None, {'holder_id': 's-lipovec', 'role': 'X'})
+
     def test_simulations(self):
         self.as_user(ADMIN)
         adm = self.call('rq_sim_admin')
-        self.assertEqual([x['id'] for x in adm['scenarios']], ['vigilance-infuzni-pumpa'])
+        self.assertEqual(sorted(x['id'] for x in adm['scenarios']), ['sprava-zp-kontrola', 'vigilance-infuzni-pumpa'])
         sid = self.call('rq_sim_save_scenario', None, {'definition': {'title': 'Test', 'module': 'vigilance', 'actions': [{'id': 'a', 'label': 'A'}]}})
         self.as_user(STUDENT)
         self.assertEqual(self.call('rq_sim_list'), [])                          # koncept a nezpřístupněné nevidí

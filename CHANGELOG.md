@@ -1,5 +1,23 @@
 # Změny
 
+## 0.45.0 – 2026-11-28 · Prostředí správy ZP
+- Katalog: **personál** poskytovatele (jen role a oddělení, bez jmen), **instruktáže** k modelům (kdy, kdo provedl)
+  a **historie kusů** (převzetí, BTK, oprava, elektrorevize, ověření, kalibrace, zkoušky ionizujícího záření,
+  vyřazení) – ve Studiu u poskytovatele a v kartě kusu.
+- Nové záložky pro studenty: **Evidence ZP** (seznam přístrojů s kartou kusu: údaje, historie, proškolený personál),
+  **Požadavky** (co student zadal servisu, AMS nebo držiteli povolení), **Personál a instruktáže**, **Metrologie**
+  (stanovená měřidla, poslední ověření, kdo ho provedl; volitelně třída) a **Ionizující záření** (kategorie zdroje,
+  přejímací zkouška, zkouška dlouhodobé stability, provozní stálost).
+- Scénář si může vypnout jednotlivé záložky oblasti (např. Ionizující záření) a zapnout zobrazení lhůt; nové pole
+  datum začátku – hodiny ukazují kalendářní datum.
+- Editor: šablony akcí pro správu ZP (BTK, oprava, elektrorevize, ověření, kalibrace, ZDS, instruktáž, převzetí,
+  hlášení nežádoucí příhody, vyřazení); podmínky na údaje kusů a personálu.
+- Ukázkový scénář (koncept) **„Před kontrolou: technika na ARO a interně“** – tlakoměr s prošlým ověřením,
+  BTK infuzních pump, bezpečnostní upozornění výrobce, sestra bez instruktáže, zkouška dlouhodobé stability RTG;
+  8 pravidel hodnocení.
+- Ukázková data: mobilní RTG přeřazen do kategorie „Jednoduchý“ zdroj, výrobce RadTech, ověřování AMS u Lipovce.
+- Migrace 34_simulace_sprava_zp.sql.
+
 ## 0.44.0 – 2026-11-28 · Prostředí vigilance
 - Katalog: **dodávky** výrobků (odběratel, země, počet kusů, datum, aktuální verze SW) – ve Studiu u výrobku
   v Produktech; ukázková data: 412 pump InfuSIM P3 (286 se SW 2.3) přes MediDistrib, SlovMed (SK) a přímo nemocnicím.
