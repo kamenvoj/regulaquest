@@ -1,5 +1,20 @@
 # Změny
 
+## 0.44.0 – 2026-11-28 · Prostředí vigilance
+- Katalog: **dodávky** výrobků (odběratel, země, počet kusů, datum, aktuální verze SW) – ve Studiu u výrobku
+  v Produktech; ukázková data: 412 pump InfuSIM P3 (286 se SW 2.3) přes MediDistrib, SlovMed (SK) a přímo nemocnicím.
+- Nové záložky pro studenty: **Produkty a dodávky** (výrobky výrobce s certifikátem, dodávky s filtry podle výrobku,
+  verze SW, země a odběratele a součtem kusů, jednotlivě evidované kusy; scénář může přehled odkrýt až po úkonu),
+  **Případy** (souhrn, související zprávy, údaje, které student určuje sám), **Kontakty** (orgány, oznámené subjekty,
+  distributoři, dovozci, zástupci). Přehled ukazuje otevřené případy.
+- Editor scénáře: nová záložka **Případy** – případy otevírané od začátku nebo podmínkou, související zprávy, údaje
+  k určení se správnou hodnotou (číslo s tolerancí, výběr, text, datum, ano/ne, nebo „den události“).
+- Scénář „Předávkování z infuzní pumpy“ převeden na katalog a prostředí vigilance: role (výrobce, výrobek, nemocnice,
+  pumpa), štítky zpráv, dva případy (Lipovec; Bor po druhé příhodě), rozsah dotčených pump si student zjistí z přehledu
+  dodávek; nová pravidla hodnocení (den, od kterého běží lhůta; rozsah 286 pump se SW 2.3).
+- Platnost ukázkového certifikátu InfuSIM P3 prodloužena (původní datum už uplynulo).
+- Migrace 33_simulace_vigilance.sql.
+
 ## 0.43.0 – 2026-11-28 · Oblasti simulací a jejich prostředí
 - **Oblasti** (Vigilance, Správa ZP, Obecné, lze přidávat): ve Studiu záložky oblastí na stránce „Oblasti a scénáře“
   s podzáložkami **Scénáře**, **Prostředí pro studenty** a **Náhled pro studenta**; ve studentské části záložky oblastí

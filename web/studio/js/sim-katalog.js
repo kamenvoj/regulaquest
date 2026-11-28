@@ -304,6 +304,15 @@ window.RQSimCat = (function () {
       <table class="sc-tbl" data-mover>${visibleFields(pf, { ...p.data, ...d }).map(f => { const own = f.id in d, val = own ? d[f.id] : p.data?.[f.id];
         return `<tr><td>${H(f.label)}</td><td>${own ? `<span class="sc-over">${cellInput(f, val, `data-ofk="${H(f.id)}" data-ft="${H(f.type || 'text')}"`)}</span>` : `<span class="fine">${H(f.type === 'bool' ? (val ? 'ano' : 'ne') : val ?? '—')}</span>`}</td>
           <td>${own ? `<button class="btn tiny" data-unover="${H(f.id)}">Zpět na zděděné</button>` : `<button class="btn tiny" data-over="${H(f.id)}">Přepsat</button>`}</td></tr>`; }).join('')}</table>
+      <h4>Dodávky (${(C.deliveries || []).filter(x => x.model_id === m.id).length})</h4>
+      <table class="sc-tbl" data-dlv="${H(m.id)}"><tr><th>Datum</th><th>Odběratel</th><th>Země</th><th>Počet ks</th><th>Verze SW (nyní)</th><th>Poznámka</th><th></th></tr>
+        ${(C.deliveries || []).filter(x => x.model_id === m.id).map(x => `<tr data-dl="${x.id}"><td><input class="input" type="date" data-dk="delivered" value="${H(x.delivered || '')}"></td>
+          <td><select class="select" data-dk="customer_id">${C.subjects.filter(z => !z.archived || z.id === x.customer_id).map(z => `<option value="${H(z.id)}"${z.id === x.customer_id ? ' selected' : ''}>${H(z.name)}</option>`).join('')}</select></td>
+          <td><input class="input" data-dk="country" value="${H(x.country)}" style="width:60px"></td><td><input class="input" type="number" min="1" data-dk="quantity" value="${H(x.quantity)}" style="width:80px"></td>
+          <td><input class="input" data-dk="sw" value="${H(x.sw)}" style="width:80px"></td><td><input class="input" data-dk="note" value="${H(x.note)}"></td><td><button class="btn tiny danger" data-dldel="${x.id}">×</button></td></tr>`).join('')}
+        <tr><td colspan="7" class="fine">Celkem dodáno ${(C.deliveries || []).filter(x => x.model_id === m.id).reduce((a, x) => a + (x.quantity || 0), 0)} ks.</td></tr></table>
+      <div class="sc-add"><select class="select" data-dlnew-c><option value="">Odběratel…</option>${C.subjects.filter(z => !z.archived && z.id !== m.manufacturer_id).map(z => `<option value="${H(z.id)}">${H(z.name)} (${H(stype(z.type).label)})</option>`).join('')}</select>
+        <input class="input" type="number" min="1" data-dlnew-q placeholder="Počet ks" style="width:110px"><input class="input" data-dlnew-sw placeholder="Verze SW" style="width:110px"><input class="input" data-dlnew-co placeholder="Země" value="CZ" style="width:70px"><button class="btn" data-dlnew>+ Dodávka</button></div>
       <h4>Kdo s výrobkem pracuje</h4>
       <ul class="sc-who"><li><b>${H(sub(m.manufacturer_id)?.name || '?')}</b> – výrobce</li>
         ${rels.map(r => `<li><b>${H(sub(r.subject_id)?.name || '?')}</b> – ${H(rk(r.kind).label)}${r.target_kind === 'subject' ? (Array.isArray(r.data?.vyrobky) ? ' (vybrané výrobky)' : ' (všechny ZP výrobce)') : ''}${r.data?.cislo ? ` (${H(r.data.cislo)})` : ''}${r.data?.do ? `, do ${H(fmtDate(r.data.do))}` : ''}</li>`).join('')}
@@ -332,6 +341,12 @@ window.RQSimCat = (function () {
       card.querySelectorAll('[data-mk]').forEach(inp => inp.addEventListener('change', () => act(save('model', m.id, { [inp.dataset.mk]: inp.value }), null)));
       card.querySelectorAll('[data-over]').forEach(b => b.onclick = () => { const d = { ...(m.data || {}) }; d[b.dataset.over] = p.data?.[b.dataset.over] ?? (pfDef(b.dataset.over)?.type === 'bool' ? false : ''); act(save('model', m.id, { data: d }), null); });
       card.querySelectorAll('[data-unover]').forEach(b => b.onclick = () => { const d = { ...(m.data || {}) }; delete d[b.dataset.unover]; act(save('model', m.id, { data: d }), null); });
+      card.querySelectorAll('[data-dl]').forEach(tr => tr.querySelectorAll('[data-dk]').forEach(inp => inp.addEventListener('change', async () => {
+        try { await rpc('rq_sim_delivery_save', { p_id: +tr.dataset.dl, p_patch: { [inp.dataset.dk]: inp.dataset.dk === 'quantity' ? +inp.value : inp.value } }); const x = C.deliveries.find(y => y.id === +tr.dataset.dl); if (x) x[inp.dataset.dk] = inp.dataset.dk === 'quantity' ? +inp.value : inp.value; flash(inp); } catch (e) { toast(e.message, true); } })));
+      card.querySelectorAll('[data-dldel]').forEach(b => b.onclick = () => { if (confirm('Smazat dodávku?')) act(rpc('rq_sim_delivery_delete', { p_id: +b.dataset.dldel }), 'Dodávka smazána.'); });
+      card.querySelector('[data-dlnew]').onclick = () => { const c = card.querySelector('[data-dlnew-c]').value, q = +card.querySelector('[data-dlnew-q]').value || 0;
+        if (!c || q < 1) return toast('Vyberte odběratele a zadejte počet kusů.', true);
+        act(rpc('rq_sim_delivery_save', { p_id: null, p_patch: { model_id: m.id, supplier_id: m.manufacturer_id, customer_id: c, quantity: q, sw: card.querySelector('[data-dlnew-sw]').value, country: card.querySelector('[data-dlnew-co]').value || 'CZ' } }), 'Dodávka přidána.'); };
       card.querySelector('[data-march]').onclick = () => act(save('model', m.id, { archived: !m.archived }), null);
       card.querySelector('[data-mdel]').onclick = () => { if (confirm(`Smazat výrobek „${m.name}“?`)) act(rpc('rq_sim_cat_delete', { p_kind: 'model', p_id: m.id }), 'Smazáno.'); };
     });

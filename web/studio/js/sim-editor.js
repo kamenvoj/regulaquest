@@ -30,7 +30,7 @@ window.RQSimPacks = {
 window.RQSimEditor = (function () {
   let D = null, sc = null, tab = 'base', dirty = false, onBack = null, rawErr = '';
   const MODULES = { vigilance: 'Vigilance – nežádoucí příhody', obecne: 'Obecná simulace' };
-  const TABS = [['base', 'Základ'], ['roles', 'Role a svět'], ['ui', 'Pohled studenta'], ['stages', 'Fáze'], ['ind', 'Ukazatele'], ['msg', 'Zprávy a podklady'], ['act', 'Akce'], ['ev', 'Události'], ['rule', 'Hodnocení'], ['time', 'Časová osa'], ['check', 'Kontrola'], ['pv', 'Náhled'], ['json', 'JSON']];
+  const TABS = [['base', 'Základ'], ['roles', 'Role a svět'], ['ui', 'Pohled studenta'], ['cases', 'Případy'], ['stages', 'Fáze'], ['ind', 'Ukazatele'], ['msg', 'Zprávy a podklady'], ['act', 'Akce'], ['ev', 'Události'], ['rule', 'Hodnocení'], ['time', 'Časová osa'], ['check', 'Kontrola'], ['pv', 'Náhled'], ['json', 'JSON']];
   let WORLD = null, SIMRES = null;   // snímek katalogu (pro role a kontrolu) · výsledek zkušebních průchodů
   const withWorld = () => ({ ...D, world: WORLD });
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -48,7 +48,7 @@ window.RQSimEditor = (function () {
   const evs = () => (D.events || []).map(e => ({ id: e.id, label: e.label || e.id }));
   const msgs = () => Object.entries(D.messages || {}).map(([id, m]) => ({ id, label: m.subject || id }));
   const inds = () => (D.indicators || []).filter(i => i.var).map(i => ({ id: i.var, label: i.label || i.var }));
-  const spisL = mode => { const out = []; ((D.ui && D.ui.panels) || []).filter(p => p.type === 'spis').forEach(p => (p.roles || []).forEach(r => (r.fields || []).filter(f => !mode || f.mode === mode).forEach(f => out.push({ id: r.role + '.' + f.id, label: `${(D.roles || []).find(x => x.id === r.role)?.label || r.role} → ${f.label || roleFields(r.role).find(x => x.id === f.id)?.label || f.id}` })))); return out; };
+  const spisL = mode => { const out = []; if (!mode || mode === 'student') (D.cases || []).forEach(c => (c.fields || []).forEach(f => out.push({ id: `case:${c.id}.${f.id}`, label: `Případ ${c.title || c.id} → ${f.label || f.id}` }))); ((D.ui && D.ui.panels) || []).filter(p => p.type === 'spis').forEach(p => (p.roles || []).forEach(r => (r.fields || []).filter(f => !mode || f.mode === mode).forEach(f => out.push({ id: r.role + '.' + f.id, label: `${(D.roles || []).find(x => x.id === r.role)?.label || r.role} → ${f.label || roleFields(r.role).find(x => x.id === f.id)?.label || f.id}` })))); return out; };
   const stagesL = () => (D.stages || []).map(x => ({ id: x.id, label: x.label || x.id }));
   const rolesL = () => (D.roles || []).map(r => ({ id: r.id, label: `${r.label || r.id} (${KIND[r.kind] || r.kind})` }));
   const KIND = { subject: 'subjekt', product: 'druh produktu', model: 'výrobek', unit: 'kus' };
@@ -501,7 +501,7 @@ window.RQSimEditor = (function () {
   }
 
   // ---------- Pohled studenta (panely) ----------
-  const PANEL = { dashboard: 'Přehled', mail: 'Pošta a události', journal: 'Deník', sent: 'Odeslané', docs: 'Dokumentace (podklady)', spis: 'Spis (údaje o rolích)', evidence: 'Evidence ZP subjektu', directory: 'Adresář subjektů', text: 'Text / podklady' };
+  const PANEL = { dashboard: 'Přehled', cases: 'Případy', products: 'Produkty a dodávky (výrobce)', mail: 'Pošta a události', journal: 'Deník', sent: 'Odeslané', docs: 'Dokumentace (podklady)', spis: 'Spis (údaje o rolích)', evidence: 'Evidence ZP subjektu', directory: 'Adresář subjektů', text: 'Text / podklady' };
   const MODES = [['visible', 'Viditelné'], ['request', 'Na vyžádání'], ['student', 'Určí student']];
   const curArea = () => window.RQSimAreas ? RQSimAreas.area(D.module) : null;
   const inherits = () => !(D.ui && Array.isArray(D.ui.panels) && D.ui.panels.length && D.ui.inherit !== true);
@@ -512,6 +512,8 @@ window.RQSimEditor = (function () {
     const subjF = kindFields('subject').filter(f => f.id !== 'name');
     const checks = (key, list, on) => `<span class="se-checks" data-uichk="${H(key)}">${list.map(f => `<label><input type="checkbox" value="${H(f.id)}"${(on || []).includes(f.id) ? ' checked' : ''}> ${H(f.label)}</label>`).join('')}</span>`;
     if (p.type === 'text') return fld(`${base}.body`, 'Text (lze značky {role.pole})', 'area', 6);
+    if (p.type === 'products') return `<label class="se-f"><span>Přehled dodávek odkrýt až po akci (prázdné = hned)</span><select class="select" data-k="${base}.requires" data-re>${opt(acts(), p.requires, '— hned —')}</select></label>
+      ${inherited ? '' : `<label class="se-f"><span>Výrobce (role)</span><select class="select" data-k="${base}.role" data-re>${opt((D.roles || []).filter(r => r.kind === 'subject').map(r => ({ id: r.id, label: r.label || r.id })), p.role, '— organizace z prostředí —')}</select></label>`}`;
     if (p.type === 'evidence') return `<label class="se-f"><span>Evidence kterého subjektu (role)${inherited ? ' – prázdné = podle oblasti' : ''}</span><select class="select" data-k="${base}.role" data-re>${opt((D.roles || []).filter(r => r.kind === 'subject').map(r => ({ id: r.id, label: r.label || r.id })), p.role, inherited ? '— podle oblasti —' : '— role —')}</select></label>
       ${inherited ? '' : `${fld(`${base}.intro`, 'Úvodní věta (volitelné)')}<div class="se-line"><span>Sloupce:</span>${checks(`${base}.fields`, unitF, p.fields)}</div>`}`;
     if (p.type === 'directory') return inherited ? '' : `<div class="se-line"><span>Typy subjektů:</span>${checks(`${base}.types`, types, p.types)}</div><div class="se-line"><span>Sloupce:</span>${checks(`${base}.fields`, subjF, p.fields)}</div>`;
@@ -564,6 +566,43 @@ window.RQSimEditor = (function () {
     try { const def = withWorld(); RQSimPreview.draw(box, def, curArea(), RQSimPreview.sample(def, PV.seed, PV.days), PV.o); } catch (e) { box.innerHTML = `<div class="notice">Náhled se nepodařilo připravit: ${H(e.message)}</div>`; }
     el.querySelector('[data-pvseed]').onchange = e => { PV.seed = Math.max(1, +e.target.value || 1); render(); };
     el.querySelector('[data-pvdays]').onchange = e => { PV.days = Math.max(0, +e.target.value || 0); PV.o.open = null; render(); };
+  }
+
+  // ---------- Případy ----------
+  const CF_TYPES = [['number', 'Číslo'], ['select', 'Výběr z možností'], ['text', 'Text'], ['date', 'Datum'], ['bool', 'Ano / ne']];
+  function tabCases() {
+    const L = D.cases || [];
+    return `<p class="fine">Případy jsou „spisy“, které student vidí v záložce Případy (pokud ji prostředí má): název, souhrn, související zprávy a údaje, které musí <b>určit sám</b> (např. den, kdy se výrobce o příhodě dozvěděl; dotčená verze; počet dotčených kusů). Správnou hodnotu zadáte zde – na určení studenta pak stavíte podmínky a hodnocení („Určení studentem“). Případ se může otevřít až později (např. po události).</p>
+      ${L.map((c, i) => `<details class="se-card"${openSet.has('case.' + i) ? ' open' : ''} data-open-key="case.${i}"><summary><b>${H(c.title || c.id)}</b> <span class="fine">${(c.fields || []).length} údajů k určení${c.when ? ' · otevře se podmínkou' : ' · od začátku'}</span>
+          <span class="se-move"><button class="btn tiny" data-mv="cases.${i}.-1">↑</button><button class="btn tiny" data-mv="cases.${i}.1">↓</button></span></summary>
+        <div class="se-cols">${fld(`cases.${i}.title`, 'Název případu (lze značky {role.pole})')}<div class="fine" style="padding-top:22px">ID ${H(c.id)}</div></div>
+        ${fld(`cases.${i}.summary`, 'Souhrn pro studenta', 'area', 2)}
+        <div class="se-line"><span>Související zprávy:</span>${(c.messages || []).map((m, k) => `<span class="se-chip">${H(D.messages?.[m]?.subject || m)}<button data-del2="cases.${i}.messages.${k}">×</button></span>`).join('')}
+          <select class="select tiny" data-casemsg="${i}">${opt(msgs().filter(m => !(c.messages || []).includes(m.id)), '', '+ zpráva…')}</select></div>
+        ${condUI(`cases.${i}.when`, 'Případ se otevře, až…', true)}
+        <div class="se-sub"><h4>Údaje, které určuje student</h4><table class="se-tbl"><tr><th>Otázka / údaj</th><th>Typ</th><th>Možnosti (u výběru, čárkou)</th><th>Správná hodnota</th><th>Tolerance</th><th></th></tr>
+          ${(c.fields || []).map((f, k) => { const b = `cases.${i}.fields.${k}`, ev = f.correct && typeof f.correct === 'object' && f.correct.event_day;
+            return `<tr><td><input class="input" data-k="${b}.label" value="${H(f.label)}"></td>
+              <td><select class="select tiny" data-k="${b}.type" data-re>${CF_TYPES.map(([v, l]) => `<option value="${v}"${(f.type || 'text') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
+              <td>${f.type === 'select' ? `<input class="input tiny" data-cfopts="${b}" value="${H((f.options || []).join(', '))}">` : ''}</td>
+              <td>${f.type === 'number' ? `<select class="select tiny" data-cfmode="${b}"><option value="val"${ev ? '' : ' selected'}>hodnota</option><option value="ev"${ev ? ' selected' : ''}>den události</option></select>
+                  ${ev ? `<select class="select tiny" data-k="${b}.correct.event_day" data-re>${opt(evs(), f.correct.event_day, '— událost —')}</select>` : `<input class="input tiny" type="number" step="any" data-cfval="${b}" data-cft="number" value="${H(f.correct ?? '')}" style="width:90px">`}`
+                : f.type === 'select' ? `<select class="select tiny" data-cfval="${b}" data-cft="select">${opt((f.options || []).map(o => ({ id: o, label: o })), f.correct, '—')}</select>`
+                : f.type === 'bool' ? `<select class="select tiny" data-cfval="${b}" data-cft="bool"><option value="true"${f.correct === true ? ' selected' : ''}>ano</option><option value="false"${f.correct === false ? ' selected' : ''}>ne</option></select>`
+                : `<input class="input tiny" ${f.type === 'date' ? 'type="date"' : ''} data-cfval="${b}" data-cft="text" value="${H(f.correct ?? '')}">`}</td>
+              <td>${f.type === 'number' ? `<input class="input tiny" type="number" step="any" data-ty="num" data-k="${b}.tol" value="${H(f.tol ?? '')}" style="width:70px">` : ''}</td>
+              <td><button class="btn tiny danger" data-del="${b}">×</button></td></tr>`; }).join('')}</table>
+          <button class="btn tiny" data-caseaddf="${i}">+ údaj</button></div>
+        <p><button class="btn tiny danger" data-del="cases.${i}">Smazat případ</button></p></details>`).join('')}
+      <button class="btn" data-addcase>+ Případ</button>`;
+  }
+  function bindCases(el) {
+    el.querySelector('[data-addcase]')?.addEventListener('click', () => { D.cases = D.cases || []; const id = uid('c', new Set(D.cases.map(c => c.id))); D.cases.push({ id, title: 'Nový případ', summary: '', messages: [], fields: [] }); openSet.add('case.' + (D.cases.length - 1)); touch(true); });
+    el.querySelectorAll('[data-casemsg]').forEach(sl => sl.onchange = () => { if (!sl.value) return; const c = D.cases[+sl.dataset.casemsg]; (c.messages = c.messages || []).push(sl.value); touch(true); });
+    el.querySelectorAll('[data-caseaddf]').forEach(b => b.onclick = () => { const c = D.cases[+b.dataset.caseaddf]; c.fields = c.fields || []; c.fields.push({ id: uid('u', new Set(c.fields.map(f => f.id))), label: 'Nový údaj', type: 'number', correct: 0 }); touch(true); });
+    el.querySelectorAll('[data-cfopts]').forEach(inp => inp.onchange = () => { set(inp.dataset.cfopts + '.options', inp.value.split(',').map(x => x.trim()).filter(Boolean)); touch(true); });
+    el.querySelectorAll('[data-cfval]').forEach(inp => inp.onchange = () => { const t = inp.dataset.cft; set(inp.dataset.cfval + '.correct', t === 'number' ? (inp.value === '' ? '' : +inp.value) : t === 'bool' ? inp.value === 'true' : inp.value); touch(false); });
+    el.querySelectorAll('[data-cfmode]').forEach(sl => sl.onchange = () => { set(sl.dataset.cfmode + '.correct', sl.value === 'ev' ? { event_day: evs()[0]?.id || '' } : 0); touch(true); });
   }
 
   // ---------- Role a svět ----------
@@ -704,8 +743,8 @@ window.RQSimEditor = (function () {
       <div class="se-top"><div><div class="eyebrow">SIMULACE / EDITOR SCÉNÁŘE</div><h1>${H(D.title || 'Nový scénář')}</h1>
         <p class="fine">${sc ? (sc.status === 'ready' ? 'Připraveno – změny uvidí studenti v nových průchodech' : 'Koncept') : 'Nový scénář – zatím neuložený'}${dirty ? ' · <b class="se-dirty">neuložené změny</b>' : ''}</p></div>
         <div class="head-actions"><button class="btn" data-back>← Zpět na seznam</button>${sc ? `<a class="btn" href="${H(reader())}/#/simulace/${encodeURIComponent(sc.id)}" target="_blank" rel="noopener" data-try>Vyzkoušet ↗</a>` : ''}<button class="btn accent" data-save>Uložit</button></div></div>
-      <div class="se-tabs">${TABS.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${l}${k === 'act' ? ` (${(D.actions || []).length})` : k === 'ev' ? ` (${(D.events || []).length})` : k === 'rule' ? ` (${(D.rules || []).length})` : k === 'msg' ? ` (${Object.keys(D.messages || {}).length})` : k === 'roles' ? ` (${(D.roles || []).length})` : k === 'stages' ? ` (${(D.stages || []).length})` : ''}</button>`).join('')}</div>
-      <div class="se-main"><div class="se-body">${({ base: tabBase, pv: tabPv, ui: tabUi, roles: tabRoles, stages: tabStages, ind: tabInd, msg: tabMsg, act: tabAct, ev: tabEv, rule: tabRule, time: tabTime, check: tabCheck, json: tabJson })[tab]()}</div>
+      <div class="se-tabs">${TABS.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${l}${k === 'act' ? ` (${(D.actions || []).length})` : k === 'ev' ? ` (${(D.events || []).length})` : k === 'rule' ? ` (${(D.rules || []).length})` : k === 'msg' ? ` (${Object.keys(D.messages || {}).length})` : k === 'roles' ? ` (${(D.roles || []).length})` : k === 'stages' ? ` (${(D.stages || []).length})` : k === 'cases' ? ` (${(D.cases || []).length})` : ''}</button>`).join('')}</div>
+      <div class="se-main"><div class="se-body">${({ base: tabBase, cases: tabCases, pv: tabPv, ui: tabUi, roles: tabRoles, stages: tabStages, ind: tabInd, msg: tabMsg, act: tabAct, ev: tabEv, rule: tabRule, time: tabTime, check: tabCheck, json: tabJson })[tab]()}</div>
         <aside class="se-check"><h3>Kontrola</h3>${errs.length ? `<ul class="err">${errs.map(x => `<li>${H(x)}</li>`).join('')}</ul>` : '<p class="ok">✓ Bez chyb</p>'}
           ${warns.length ? `<h4>Upozornění</h4><ul class="warn">${warns.map(x => `<li>${H(x)}</li>`).join('')}</ul>` : ''}
           <p class="fine">Scénář s chybami lze uložit jako koncept, ale nelze ho označit jako připravený.</p></aside></div>
@@ -733,7 +772,7 @@ window.RQSimEditor = (function () {
     el.querySelectorAll('[data-mv]').forEach(b => b.onclick = e => { e.preventDefault(); const ks = b.dataset.mv.split('.'), d = ks.pop(), i = ks.pop(), L = get(ks.join('.')), j = +i + +d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; touch(true); });
     el.querySelectorAll('[data-stg]').forEach(box => box.querySelectorAll('input').forEach(cb => cb.onchange = () => {
       const v = [...box.querySelectorAll('input:checked')].map(x => x.value); set(box.dataset.stg + '.stages', v.length ? v : undefined); touch(true); }));
-    bindRoles(el); bindStages(el); bindCheck(el); bindUi(el); if (tab === 'pv') bindPv(el);
+    bindRoles(el); bindStages(el); bindCheck(el); bindUi(el); bindCases(el); if (tab === 'pv') bindPv(el);
     el.querySelectorAll('[data-picktypes]').forEach(box => box.querySelectorAll('input').forEach(cb => cb.onchange = () => { D.actions[+box.dataset.picktypes].pick.types = [...box.querySelectorAll('input:checked')].map(x => x.value); touch(true); }));
     el.querySelectorAll('[data-pickmode]').forEach(sl => sl.onchange = () => { const pk = D.actions[+sl.dataset.pickmode].pick; pk.correct = sl.value === 'role' ? { role: rolesL()[0]?.id || '' } : sl.value === 'rel' ? { rel: { kind: '', to: rolesL()[0]?.id || '' } } : {}; touch(true); });
     // ukazatele
@@ -801,7 +840,7 @@ window.RQSimEditor = (function () {
     events: [], rules: [], outcomes: [{ min: 90, label: 'Výborně zvládnuto', text: '' }, { min: 65, label: 'Zvládnuto s výhradami', text: '' }, { min: 0, label: 'Nezvládnuto', text: '' }] });
   async function loadWorld() {
     try { const c = await rpc('rq_sim_catalog', {}); const live = L => (L || []).filter(x => !x.archived);
-      WORLD = { config: c.config, subjects: live(c.subjects), products: live(c.products), models: live(c.models), units: live(c.units), relations: c.relations || [] };
+      WORLD = { config: c.config, subjects: live(c.subjects), products: live(c.products), models: live(c.models), units: live(c.units), relations: c.relations || [], deliveries: c.deliveries || [] };
       if (D) render(); } catch (e) { toast('Katalog se nepodařilo načíst: ' + e.message, true); }
   }
   function open(scenario, back, opts = {}) {

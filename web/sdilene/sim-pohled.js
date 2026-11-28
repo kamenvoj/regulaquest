@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const H = s => (root.esc ? root.esc(s == null ? '' : String(s)) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]));
-  const PANEL = { dashboard: 'Přehled', mail: 'Pošta', spis: 'Spis', evidence: 'Evidence', directory: 'Adresář', text: 'Podklady', journal: 'Deník', sent: 'Odeslané', docs: 'Dokumentace' };
+  const PANEL = { dashboard: 'Přehled', cases: 'Případy', products: 'Produkty a dodávky', mail: 'Pošta', spis: 'Spis', evidence: 'Evidence', directory: 'Adresář', text: 'Podklady', journal: 'Deník', sent: 'Odeslané', docs: 'Dokumentace' };
   const VIEW_TYPES = Object.keys(PANEL);
   const fmtPlain = v => { if (v === true) return 'ano'; if (v === false) return 'ne'; if (v == null || v === '') return '—'; if (Array.isArray(v)) return v.map(x => typeof x === 'object' ? Object.values(x).join(' ') : x).join(', ');
     if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) { const [y, m, d] = v.split('-'); return `${+d}. ${+m}. ${y}`; } return String(v); };
@@ -68,15 +68,56 @@
     const stage = (def.stages || []).find(x => x.id === st.stage);
     return `<div class="sim-dash">
       <div class="sim-card2"><h3>Nové události</h3><div class="big">${unread.length}</div><ul>${unread.slice(0, 4).map(m => `<li><a href="#" data-msg="${m.i}" data-tomail>${H(T(def, st, def.messages[m.id]?.subject || ''))}</a></li>`).join('')}</ul></div>
+      ${(def.cases || []).length ? `<div class="sim-card2"><h3>Otevřené případy</h3><div class="big">${def.cases.filter(c => RQSim.caseOpen(def, st, c)).length}</div><ul>${def.cases.filter(c => RQSim.caseOpen(def, st, c)).map(c => `<li>${H(T(def, st, c.title || c.id))}</li>`).join('')}</ul></div>` : ''}
       <div class="sim-card2"><h3>Probíhá</h3><div class="big">${st.pending.length}</div><ul>${st.pending.map(p => `<li>${H(T(def, st, p.text))} <span class="muted">– hotovo za ${dur(Math.max(0, p.due - st.t))}</span></li>`).join('')}</ul></div>
       ${stage ? `<div class="sim-card2"><h3>Fáze</h3><b>${H(stage.label || stage.id)}</b>${stage.text ? `<p class="muted">${H(T(def, st, stage.text))}</p>` : ''}</div>` : ''}
       ${(st.sent || []).length ? `<div class="sim-card2"><h3>Odesláno</h3><div class="big">${st.sent.length}</div></div>` : ''}
       ${(def.show_deadlines && (def.deadlines || []).length) ? `<div class="sim-card2"><h3>Lhůty</h3><ul>${def.deadlines.map(d => `<li>${H(T(def, st, d.label))}: ${d.day * 24 - st.t > 0 ? 'zbývá ' + dur(d.day * 24 - st.t) : '<b>uplynula</b>'}</li>`).join('')}</ul></div>` : ''}
     </div>`;
   }
+
+  // ---------- případy (spis případu: souhrn, související zprávy, údaje určované studentem) ----------
+  function detInput(def, st, k, fd) {
+    const cur = st.det?.[k]?.v;
+    if (fd?.type === 'bool') return `<select class="input" data-det="${H(k)}"><option value=""></option><option value="true"${cur === true ? ' selected' : ''}>ano</option><option value="false"${cur === false ? ' selected' : ''}>ne</option></select>`;
+    if (fd?.options?.length) return `<select class="input" data-det="${H(k)}"><option value=""></option>${fd.options.map(x => `<option${x === cur ? ' selected' : ''}>${H(x)}</option>`).join('')}</select>`;
+    return `<input class="input" ${fd?.type === 'number' ? 'type="number" step="any"' : fd?.type === 'date' ? 'type="date"' : ''} data-det="${H(k)}" value="${H(cur ?? '')}">`;
+  }
+  function cases(def, st) {
+    const open = (def.cases || []).filter(c => RQSim.caseOpen(def, st, c));
+    if (!open.length) return '<p class="muted">Zatím žádný případ.</p>';
+    return open.map(c => { const ms = st.inbox.map((m, i) => ({ ...m, i })).filter(m => (c.messages || []).includes(m.id));
+      return `<div class="sim-card2"><h3>${H(T(def, st, c.title || c.id))}</h3>${c.summary ? `<p>${H(T(def, st, c.summary))}</p>` : ''}
+        ${ms.length ? `<h4 class="sim-h4">Související zprávy</h4><ul class="sim-links">${ms.map(m => `<li><a href="#" data-msg="${m.i}" data-tomail>${H(T(def, st, def.messages[m.id]?.subject || m.id))}</a> <span class="muted">· ${H(clock(def, m.t))}</span></li>`).join('')}</ul>` : ''}
+        ${(c.fields || []).length ? `<h4 class="sim-h4">Vaše posouzení</h4><table class="sim-tbl">${c.fields.map(f => { const k = `case:${c.id}.${f.id}`; return `<tr class="det"><th>${H(T(def, st, f.label || f.id))}<small>určíte vy</small></th><td>${detInput(def, st, k, RQSim.fieldDef(def, 'case:' + c.id, f.id))}</td></tr>`; }).join('')}</table>` : ''}</div>`; }).join('');
+  }
+  // ---------- produkty a dodávky (databáze výrobce) ----------
+  function products(def, st, p, U, o) {
+    const w = def.world || {}, mfr = st.cast?.[p.role || U.org_role], models = (w.models || []).filter(m => m.manufacturer_id === mfr), mids = new Set(models.map(m => m.id));
+    if (!mfr) return '<p class="muted">Scénář neurčil výrobce (role organizace).</p>';
+    const sname = id => (w.subjects || []).find(x => x.id === id)?.name || id, stype = id => { const t = (w.subjects || []).find(x => x.id === id)?.type; return (w.config?.subject_types || []).find(x => x.id === t)?.label || t || ''; };
+    const cert = m => (w.relations || []).filter(r => r.kind === 'certifikoval' && r.target_kind === 'model' && r.target_id === m.id);
+    const locked = p.requires && st.done?.[p.requires] == null, f = o.pf || {};
+    const D = (w.deliveries || []).filter(d => mids.has(d.model_id)), opts = (k, fn) => [...new Set(D.map(fn).filter(Boolean))].sort();
+    const L = D.filter(d => (!f.m || d.model_id === f.m) && (!f.sw || d.sw === f.sw) && (!f.c || d.country === f.c) && (!f.t || stype(d.customer_id) === f.t));
+    const sel = (k, list, lab) => `<label>${lab} <select class="input" data-pf="${k}"><option value="">vše</option>${list.map(x => `<option value="${H(x.v)}"${f[k] === x.v ? ' selected' : ''}>${H(x.l)}</option>`).join('')}</select></label>`;
+    const units = (w.units || []).filter(u => mids.has(u.model_id));
+    return `<h3 class="sim-h3">Výrobky</h3><table class="sim-tbl wide"><tr><th>Výrobek</th><th>Druh</th><th>Třída</th><th>Verze SW</th><th>Certifikát</th></tr>
+      ${models.map(m => { const mm = RQSim.merged(w, 'model', m.id) || {}; return `<tr><td><b>${H(m.name)}</b></td><td>${H(mm.produkt || '')}</td><td>${H(fmtPlain(mm.trida))}</td><td>${H(fmtPlain(mm.sw))}</td>
+        <td>${cert(m).map(r => `${H(sname(r.subject_id))}${r.data?.cislo ? ' · ' + H(r.data.cislo) : ''}${r.data?.do ? ' · do ' + H(fmtPlain(r.data.do)) : ''}`).join('<br>') || '—'}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Žádné výrobky.</td></tr>'}</table>
+      <h3 class="sim-h3">Dodávky a instalovaná základna</h3>
+      ${locked ? `<p class="muted">Přehled dodávek zatím nemáte k dispozici – vyžádejte si ho${(def.actions || []).find(a => a.id === p.requires) ? ` (úkon „${H(T(def, st, def.actions.find(a => a.id === p.requires).label))}“)` : ''}.</p>` : `
+      <div class="sim-filters">${sel('m', models.map(m => ({ v: m.id, l: m.name })), 'Výrobek')}${sel('sw', opts('sw', d => d.sw).map(x => ({ v: x, l: x })), 'Verze SW')}${sel('c', opts('c', d => d.country).map(x => ({ v: x, l: x })), 'Země')}${sel('t', [...new Set(D.map(d => stype(d.customer_id)))].map(x => ({ v: x, l: x })), 'Odběratel')}</div>
+      <table class="sim-tbl wide"><tr><th>Datum</th><th>Výrobek</th><th>Odběratel</th><th>Země</th><th>Počet ks</th><th>Verze SW (nyní)</th></tr>
+      ${L.map(d => `<tr><td>${H(fmtPlain(d.delivered))}</td><td>${H(models.find(m => m.id === d.model_id)?.name || '')}</td><td><b>${H(sname(d.customer_id))}</b><br><small class="muted">${H(stype(d.customer_id))}</small></td><td>${H(d.country)}</td><td>${d.quantity}</td><td>${H(d.sw || '—')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Žádné dodávky.</td></tr>'}
+      <tr class="sum"><td colspan="4"><b>Celkem (podle filtru)</b></td><td><b>${L.reduce((a, d) => a + (d.quantity || 0), 0)}</b></td><td></td></tr></table>
+      ${units.length ? `<h3 class="sim-h3">Jednotlivě evidované kusy</h3><table class="sim-tbl wide"><tr><th>Výrobní číslo</th><th>Výrobek</th><th>U koho</th><th>Verze SW</th><th>Stav</th></tr>${units.map(u => { const m = RQSim.merged(w, 'unit', u.id) || {}; return `<tr><td>${H(m.sn || '')}</td><td>${H(m.vyrobek || '')}</td><td>${H(m.drzitel || '')}</td><td>${H(fmtPlain(m.sw))}</td><td>${H(fmtPlain(m.stav))}</td></tr>`; }).join('')}</table>` : ''}`}`;
+  }
   function panel(def, st, p, U, o) {
     const w = def.world || {};
     if (p.type === 'dashboard') return dashboard(def, st, U, o);
+    if (p.type === 'cases') return cases(def, st);
+    if (p.type === 'products') return products(def, st, p, U, o);
     if (p.type === 'mail') return mailList(def, st, o, U);
     if (p.type === 'docs') return docs(def, st, o);
     if (p.type === 'journal') return journal(def, st, o);
@@ -143,6 +184,7 @@
     box.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { o.kind = b.dataset.kind; redraw(); });
     box.querySelectorAll('[data-jf]').forEach(b => b.onclick = () => { o.jf = b.dataset.jf; redraw(); });
     box.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => { o.doc = b.dataset.doc; redraw(); });
+    box.querySelectorAll('[data-pf]').forEach(sl => sl.onchange = () => { o.pf = { ...(o.pf || {}), [sl.dataset.pf]: sl.value }; redraw(); });
     box.querySelector('[data-dirq]')?.addEventListener('input', e => { const t = e.target.value.toLowerCase(); box.querySelectorAll('[data-dirrow]').forEach(r => { r.hidden = !r.dataset.dirrow.includes(t); }); });
   }
   root.RQSimView = { ui, page, panel, bindView, PANEL, fmtPlain, textHtml, dur, mmss, fieldLabel };

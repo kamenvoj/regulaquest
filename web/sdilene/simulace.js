@@ -98,6 +98,7 @@
   }
   function roleDef(def, id) { return (def.roles || []).find(r => r.id === id); }
   function attr(st, role, field) {
+    const cs = CTX.def ? caseOf(CTX.def, role) : null; if (cs) { const f = (cs.fields || []).find(x => x.id === field); return f ? caseTruth(st, f) : undefined; }
     const k = role + '.' + field; if (st.wset && k in st.wset) return st.wset[k];
     const r = CTX.def ? roleDef(CTX.def, role) : null; if (r?.set && field in r.set) return r.set[field];
     const id = st.cast?.[role]; if (id == null || !r) return undefined;
@@ -155,8 +156,19 @@
   }
   // ---------- co student vidí: spis (role a jejich údaje), určení a vyžádání ----------
   // def.ui.panels[{type:'spis', roles:[{role, fields:[{id, mode:'visible'|'request'|'student', days, label}]}]}]
-  function spisFields(def) { const out = []; ((def.ui && def.ui.panels) || []).filter(p => p.type === 'spis').forEach(p => (p.roles || []).forEach(r => (r.fields || []).forEach(f => out.push({ role: r.role, ...f })))); return out; }
+  // případy (def.cases): údaje, které student určuje; pravda = field.correct (hodnota, seznam přípustných, nebo {event_day})
+  const caseOf = (def, role) => role && role.startsWith('case:') ? (def.cases || []).find(c => c.id === role.slice(5)) : null;
+  function caseTruth(st, f) {
+    const c = f.correct; if (c && typeof c === 'object' && !Array.isArray(c)) {
+      if (c.event_day) { const t = st.fired?.[c.event_day]; return t == null ? undefined : Math.floor(t / H + 1e-9); }
+      if (c.action_day) { const t = st.done?.[c.action_day]; return t == null ? undefined : Math.floor(t / H + 1e-9); }
+    }
+    return c;
+  }
+  const caseOpen = (def, st, c) => !c.when || test(c.when, st);
+  function spisFields(def) { const out = []; (def.cases || []).forEach(c => (c.fields || []).forEach(f => out.push({ role: 'case:' + c.id, id: f.id, mode: 'student', label: f.label, tol: f.tol }))); ((def.ui && def.ui.panels) || []).filter(p => p.type === 'spis').forEach(p => (p.roles || []).forEach(r => (r.fields || []).forEach(f => out.push({ role: r.role, ...f })))); return out; }
   function fieldDef(def, role, field) {
+    const cs = caseOf(def, role); if (cs) { const f = (cs.fields || []).find(x => x.id === field); return f ? { id: f.id, label: f.label, type: f.type || 'text', options: f.options } : null; }
     const r = roleDef(def, role), c = def.world?.config || {}; if (!r) return null;
     const L = r.kind === 'subject' ? [...(c.common_subject_fields || []), ...(c.subject_types || []).flatMap(t => t.fields || [])]
       : [...(c.unit_fields || []), ...(c.model_fields || []), ...(c.product_fields || [])];
@@ -164,6 +176,7 @@
   }
   function detOk(role, field, v) {
     const truth = attr(CTX.st || {}, role, field), fd = CTX.def ? fieldDef(CTX.def, role, field) : null;
+    if (Array.isArray(truth)) return truth.some(t => String(v ?? '').trim().toLowerCase() === String(t ?? '').trim().toLowerCase());
     if (fd?.type === 'bool' || typeof truth === 'boolean') return !!truth === (v === true || v === 'true');
     if (fd?.type === 'number' || typeof truth === 'number') { const tol = Number(CTX.def ? spisFields(CTX.def).find(f => f.role === role && f.id === field)?.tol : 0) || 0; return Math.abs(Number(v) - Number(truth)) <= tol + 1e-9; }
     return String(v ?? '').trim().toLowerCase() === String(truth ?? '').trim().toLowerCase();
@@ -254,12 +267,18 @@
     });
     ((def.ui && def.ui.panels) || []).forEach((p, i) => {
       const w = `Panel „${p.label || p.type}“`;
-      if (!['mail', 'spis', 'evidence', 'directory', 'ind', 'log', 'text', 'dashboard', 'journal', 'sent', 'docs'].includes(p.type)) err.push(`${w}: neznámý typ.`);
+      if (!['mail', 'spis', 'evidence', 'directory', 'ind', 'log', 'text', 'dashboard', 'journal', 'sent', 'docs', 'cases', 'products'].includes(p.type)) err.push(`${w}: neznámý typ.`);
       (p.roles || []).forEach(r => { if (!roles.has(r.role)) err.push(`${w}: neznámá role „${r.role}“.`); (r.fields || []).forEach(f => { if (!['visible', 'request', 'student'].includes(f.mode)) err.push(`${w}: údaj ${r.role}.${f.id} má neznámý režim.`); }); });
       if (p.type === 'evidence' && p.role && !roles.has(p.role)) err.push(`${w}: neznámá role „${p.role}“.`);
     });
     acts.forEach(a => { if (a.pick?.correct?.role && !roles.has(a.pick.correct.role)) err.push(`Akce ${a.id}: správná odpověď odkazuje na neznámou roli „${a.pick.correct.role}“.`);
       if (a.pick?.correct?.rel && !roles.has(a.pick.correct.rel.to)) err.push(`Akce ${a.id}: vztah odkazuje na neznámou roli „${a.pick.correct.rel.to}“.`); });
+    const cIds = new Set(); (def.cases || []).forEach((c, i) => { const w = `Případ ${c.id || '#' + (i + 1)}`;
+      if (!c.id) err.push(`Případ #${i + 1} nemá id.`); else if (cIds.has(c.id)) err.push(`${w}: id se opakuje.`); else cIds.add(c.id);
+      (c.fields || []).forEach(f => { if (!f.id) err.push(`${w}: údaj bez id.`); if (f.correct === undefined || f.correct === '') err.push(`${w}: údaj „${f.label || f.id}“ nemá správnou hodnotu.`);
+        if (f.correct?.event_day && !evIds.has(f.correct.event_day)) err.push(`${w}: správná hodnota odkazuje na neznámou událost „${f.correct.event_day}“.`); });
+      (c.messages || []).forEach(m => { if (!msgs[m]) err.push(`${w}: neznámá zpráva „${m}“.`); }); });
+    ((def.ui && def.ui.panels) || []).concat(Object.values((def.ui && def.ui.cfg) || {})).forEach(p => { if (p && p.requires && !ids.has(p.requires)) err.push(`Záložka se odkrývá po neznámé akci „${p.requires}“.`); });
     const sfK = new Set(spisFields(def).map(f => f.role + '.' + f.id));
     walk([acts, def.events, def.rules, def.end_when], o => {
       if (o.det && !sfK.has(o.det.role + '.' + o.det.field)) err.push(`Podmínka na určení ${o.det.role}.${o.det.field}: tento údaj student v pohledu neurčuje.`);
@@ -515,7 +534,7 @@
     return res;
   }
   const ctxWrap = fn => (def, ...a) => { CTX.def = def; return fn(...a); };
-  root.RQSim = { test: (c, st, def) => { if (def) CTX.def = def; CTX.st = st; return test(c, st); }, determine, spisFields, fieldDef: (def, r, f) => { CTX.def = def; return fieldDef(def, r, f); }, pickCandidates, pickOk: (def, st, pick, id) => { CTX.def = def; CTX.st = st; return pickOk(st, pick, id); }, detOk: (def, st, r, f, v) => { CTX.def = def; CTX.st = st; return detOk(r, f, v); }, validate, warnings, simulate, start, begin, advance, actions, act, evaluate, clock, upgrade, live: def => live(def), H,
+  root.RQSim = { test: (c, st, def) => { if (def) CTX.def = def; CTX.st = st; return test(c, st); }, determine, spisFields, caseOpen: (def, st, c) => { CTX.def = def; CTX.st = st; return caseOpen(def, st, c); }, fieldDef: (def, r, f) => { CTX.def = def; return fieldDef(def, r, f); }, pickCandidates, pickOk: (def, st, pick, id) => { CTX.def = def; CTX.st = st; return pickOk(st, pick, id); }, detOk: (def, st, r, f, v) => { CTX.def = def; CTX.st = st; return detOk(r, f, v); }, validate, warnings, simulate, start, begin, advance, actions, act, evaluate, clock, upgrade, live: def => live(def), H,
     text: (def, st, s) => { CTX.def = def; return text(def, st, s); }, attr: (def, st, role, field) => { CTX.def = def; return attr(st, role, field); },
     merged: (world, kind, id) => merged(world, kind, id), candidates: ctxWrap((st, r) => candidates(CTX.def, st, r)), cast: ctxWrap(st => { castRoles(CTX.def, st); return st.cast; }) };
 })(typeof window !== 'undefined' ? window : globalThis);

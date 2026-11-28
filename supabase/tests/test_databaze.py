@@ -855,6 +855,7 @@ class DatabaseTest(unittest.TestCase):
         sc = self.call('rq_sim_scenario', sid)
         self.assertNotIn('k-bor-003902', [u['id'] for u in sc['world']['units']])          # archivované se nesnímá
         self.assertIn('relation_kinds', sc['world']['config']); self.assertNotIn('codelists', sc['world']['config'])
+        self.assertEqual(sum(d['quantity'] for d in sc['world']['deliveries']), 412)
         self.assertIsNone(self.call('rq_sim_scenario', plain)['world'])
         rid = self.call('rq_sim_save_run', sid, None, {'t': 0})
         self.con.execute('reset role'); self.con.execute("update sim_subjects set name = 'Přejmenováno' where id = 's-lipovec'")
@@ -872,7 +873,8 @@ class DatabaseTest(unittest.TestCase):
         self.fails('má scénáře', 'rq_sim_area_delete', 'vigilance')
         self.call('rq_sim_area_delete', 'verejne-zakazky')
         sc = self.call('rq_sim_scenario', 'vigilance-infuzni-pumpa')
-        self.assertEqual(sc['area']['id'], 'vigilance'); self.assertEqual(sc['area']['environment']['org_role'], 'vyrobce')
+        self.assertEqual(sc['area']['id'], 'vigilance'); self.assertEqual([r['id'] for r in sc['definition']['roles']][:1], ['vyrobce']); self.assertEqual(len(sc['definition']['cases']), 2)
+        self.assertIn('products', [p['type'] for p in sc['area']['environment']['panels']]); self.assertEqual(sc['area']['environment']['org_role'], 'vyrobce')
 
 if __name__ == '__main__':
     unittest.main()

@@ -73,7 +73,7 @@
 .sim-grid2{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
 .sim-main{min-width:0}
 .sim-tabs{display:flex;gap:4px;border-bottom:1px solid #dde6e5;margin-bottom:12px;flex-wrap:wrap}
-.sim-tabs button{border:0;background:none;padding:8px 14px;font-weight:650;color:#4d6469;border-bottom:2px solid transparent;cursor:pointer;font:inherit}
+.sim-tabs button{border:0;background:none;padding:8px 11px;font-weight:650;color:#4d6469;border-bottom:2px solid transparent;cursor:pointer;font:inherit}
 .sim-tabs button.on{color:#135f62;border-bottom-color:#135f62}
 .sim-tabs .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c2410c;vertical-align:middle}
 .sim-mail{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px}
@@ -116,3 +116,10 @@
 .sim-sent dt{color:#4d6469;font-weight:600}
 .sim-sent dd{margin:0}
 @media (max-width:700px){.sim-journal li{grid-template-columns:1fr}.sim-sent dl{grid-template-columns:1fr}}
+.sim-h3{font-size:15px;margin:16px 0 6px}
+.sim-h4{font-size:13px;margin:10px 0 4px;color:#4d6469}
+.sim-links{margin:0;padding-left:18px;font-size:14px}
+.sim-filters{display:flex;gap:12px;flex-wrap:wrap;margin:4px 0 8px;font-size:13px}
+.sim-filters label{display:flex;gap:6px;align-items:center}
+.sim-filters .input{width:auto;min-width:110px;padding:4px 8px}
+.sim-tbl tr.sum td{border-top:2px solid #cfdcde;background:#f6faf9}
