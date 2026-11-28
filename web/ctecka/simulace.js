@@ -1,7 +1,7 @@
 /* RegulaQuest – Simulace ve studentské části: seznam, průchod scénářem, rozbor.
    Jádro výpočtu je společné se Studiem (sdilene/simulace.js). Průchod se ukládá k účtu, aby šel přerušit a dokončit;
    průchod si nese kopii scénáře, ve které začal. Běžící hodiny tikají v prohlížeči a stav se průběžně ukládá. */
-const SM = { list: [], sid: null, def: null, title: '', status: '', run: null, st: null, open: null, save: Promise.resolve(), busy: false,
+const SM = { view: 0, list: [], sid: null, def: null, title: '', status: '', run: null, st: null, open: null, save: Promise.resolve(), busy: false,
   timer: null, last: 0, savedAt: 0, speed: 1, debug: false };
 const SIM_MODULES = { vigilance: 'Vigilance – nežádoucí příhody' };
 const simAdmin = () => !!(RQ && RQ.me && RQ.me.isAdmin);
@@ -144,7 +144,10 @@ function simPaint(){
   if (SM.open == null && inbox.length) SM.open = inbox[0].i;
   const cur = SM.open != null ? st.inbox[SM.open] : null, msg = cur && d.messages[cur.id];
   const stage = (d.stages || []).find(x => x.id === st.stage);
-  if (cur && !cur.read) cur.read = true;
+  const views = ((d.ui && d.ui.panels) || []).filter(p => ['mail', 'spis', 'evidence', 'directory', 'text'].includes(p.type));
+  const vi = Math.min(SM.view || 0, Math.max(0, views.length - 1)), cv = views[vi] || {};
+  if (cur && !cur.read && (!views.length || cv.type === 'mail')) cur.read = true;
+
   const groups = []; RQSim.actions(d, st).forEach(x => { let g = groups.find(g => g.name === (x.a.group || 'Akce')); if (!g) groups.push(g = { name: x.a.group || 'Akce', xs: [] }); g.xs.push(x); });
   const dd = n => n ? simDur(n * 24) : 'hned';
   const prep = st.phase === 'prep';
@@ -154,16 +157,29 @@ function simPaint(){
     ${(d.indicators || []).some(i => i.visible !== false) ? `<div class="sim-ind">${(d.indicators || []).filter(i => i.visible !== false).map(i => `<span><small>${esc(i.label || i.var)}</small><b>${Number(st.vars[i.var] ?? i.start ?? 0).toLocaleString('cs-CZ')}${i.unit ? ' ' + esc(i.unit) : ''}</b></span>`).join('')}</div>` : ''}
     ${prep ? `<div class="sim-prep"><div><b>Seznamte se s podklady.</b> Hodiny zatím stojí. Krize začne za <b id="simPrepLeft">${simMmSs(st.prep_ms)}</b>.</div><button type="button" class="btn acc" id="simBegin">Jsem připraven(a), začít</button></div>` : ''}
     ${simAdmin() ? simDebugBar() : ''}
-    <div class="sim-grid">
+    ${views.length ? `<div class="sim-grid2"><section class="sim-main"><div class="sim-tabs" role="tablist">${views.map((v, k) => `<button type="button" role="tab" data-view="${k}" class="${k === vi ? 'on' : ''}">${esc(v.label || SIM_PANEL[v.type] || v.type)}${v.type === 'mail' && st.inbox.some(m => !m.read) ? ' <i class="dot"></i>' : ''}</button>`).join('')}</div>
+      ${cv.type === 'mail' ? `<div class="sim-mail"><section class="sim-inbox" aria-label="Pošta"><h2>Pošta a podklady</h2><ul>${inbox.map(m => { const mm = d.messages[m.id] || {}; return `<li><button type="button" data-msg="${m.i}" class="${m.i === SM.open ? 'on' : ''}${m.read ? '' : ' unread'}"><span class="from">${esc(simT(mm.from || ''))}</span><span class="subj">${esc(simT(mm.subject || ''))}</span><span class="day">${esc(simClock(m.t))}</span></button></li>`; }).join('')}</ul></section>
+      <section class="sim-msg" aria-label="Zpráva">${msg ? `<div class="sim-msg-h"><div class="from">${esc(simT(msg.from || ''))}</div><h2>${esc(simT(msg.subject || ''))}</h2><div class="muted">${esc(simClock(cur.t))}</div></div><div class="sim-body">${simText(simT(msg.body))}</div>` : '<p class="muted">Žádná zpráva.</p>'}</section></div>` : simPanel(cv)}</section>
+      <section class="sim-acts" aria-label="Co uděláte"><h2>Co uděláte</h2>
+          ${st.pending.length ? `<div class="sim-pend"><h3>Probíhá</h3>${st.pending.map(p => `<div class="sim-pend-i"><span>${esc(simT(p.text))}</span><small data-eta="${p.due}">hotovo za ${simDur(Math.max(0, p.due - st.t))}</small></div>`).join('')}</div>` : ''}
+          ${groups.map(g => `<div class="sim-g"><h3>${esc(g.name)}</h3>${g.xs.map(x => `<button type="button" class="sim-act" data-act="${esc(x.a.id)}"${x.ok ? '' : ` disabled title="${esc(x.need)}"`}><span>${esc(simT(x.a.label))}</span><small>${x.a.end ? '' : dd(x.a.days || 0)}</small></button>${!x.ok && x.need && !prep ? `<div class="sim-need">${esc(simT(x.need))}</div>` : ''}`).join('')}</div>`).join('')}</section>
+  </div>` : `<div class="sim-grid">
       <section class="sim-inbox" aria-label="Pošta"><h2>Pošta a podklady</h2><ul>${inbox.map(m => { const mm = d.messages[m.id] || {}; return `<li><button type="button" data-msg="${m.i}" class="${m.i === SM.open ? 'on' : ''}${m.read ? '' : ' unread'}"><span class="from">${esc(simT(mm.from || ''))}</span><span class="subj">${esc(simT(mm.subject || ''))}</span><span class="day">${esc(simClock(m.t))}</span></button></li>`; }).join('')}</ul></section>
       <section class="sim-msg" aria-label="Zpráva">${msg ? `<div class="sim-msg-h"><div class="from">${esc(simT(msg.from || ''))}</div><h2>${esc(simT(msg.subject || ''))}</h2><div class="muted">${esc(simClock(cur.t))}</div></div><div class="sim-body">${simText(simT(msg.body))}</div>` : '<p class="muted">Žádná zpráva.</p>'}</section>
       <section class="sim-acts" aria-label="Co uděláte"><h2>Co uděláte</h2>
         ${st.pending.length ? `<div class="sim-pend"><h3>Probíhá</h3>${st.pending.map(p => `<div class="sim-pend-i"><span>${esc(simT(p.text))}</span><small data-eta="${p.due}">hotovo za ${simDur(Math.max(0, p.due - st.t))}</small></div>`).join('')}</div>` : ''}
         ${groups.map(g => `<div class="sim-g"><h3>${esc(g.name)}</h3>${g.xs.map(x => `<button type="button" class="sim-act" data-act="${esc(x.a.id)}"${x.ok ? '' : ` disabled title="${esc(x.need)}"`}><span>${esc(simT(x.a.label))}</span><small>${x.a.end ? '' : dd(x.a.days || 0)}</small></button>${!x.ok && x.need && !prep ? `<div class="sim-need">${esc(simT(x.need))}</div>` : ''}`).join('')}</div>`).join('')}</section>
-    </div>
+</div>`}
     <details class="sim-log"><summary>Průběh (${st.log.length})</summary><ol>${st.log.map(l => `<li class="k-${l.kind}"><span>${esc(simClock(l.t))}</span> ${esc(simT(l.text))}</li>`).join('')}</ol></details></div>`;
   box.querySelectorAll('[data-msg]').forEach(b => b.onclick = () => { SM.open = +b.dataset.msg; simPaint(); });
   box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => simDo(b.dataset.act));
+  box.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { SM.view = +b.dataset.view; simPaint(); });
+  box.querySelectorAll('[data-req]').forEach(b => b.onclick = () => simDo('req:' + b.dataset.req));
+  box.querySelectorAll('[data-det]').forEach(el => el.onchange = () => {
+    const [role, field] = el.dataset.det.split('.'), fd = RQSim.fieldDef(SM.def, role, field), v = el.value === '' ? null : fd?.type === 'bool' ? el.value === 'true' : fd?.type === 'number' ? +el.value : el.value;
+    if (v == null) return;
+    try { SM.st = RQSim.determine(SM.def, SM.st, role, field, v); simSave(); toast('Zapsáno.'); simPaint(); } catch (e) { toast(e.message); } });
+  box.querySelector('[data-dirq]')?.addEventListener('input', e => { const t = e.target.value.toLowerCase(); box.querySelectorAll('[data-dirrow]').forEach(r => { r.hidden = !r.dataset.dirrow.includes(t); }); });
   $('#simBegin')?.addEventListener('click', () => { SM.st = RQSim.begin(SM.def, SM.st); SM.open = null; simSave(); simPaint(); });
   $('#simRestart').onclick = async () => {
     if (!confirm('Zahodit tento průchod a začít znovu?')) return;
@@ -171,6 +187,33 @@ function simPaint(){
     SM.st = null; SM.run = null; SM.open = null; await simLoad(SM.sid); simIntro($('#panelText'));
   };
   if (simAdmin()) simDebugBind();
+}
+const SIM_PANEL = { mail: 'Pošta', spis: 'Spis', evidence: 'Evidence', directory: 'Adresář', text: 'Podklady' };
+// popisek údaje z nastavení katalogu
+function simFieldLabel(id){ const c = SM.def.world?.config || {}; const L = [...(c.common_subject_fields || []), ...(c.subject_types || []).flatMap(t => t.fields || []), ...(c.unit_fields || []), ...(c.model_fields || []), ...(c.product_fields || [])];
+  return ({ name: 'Název', vyrobce: 'Výrobce', produkt: 'Druh produktu', drzitel: 'Držitel', vyrobek: 'Výrobek' })[id] || L.find(f => f.id === id)?.label || id; }
+function fmtPlain(v){ if (v === true) return 'ano'; if (v === false) return 'ne'; if (v == null || v === '') return '—'; if (Array.isArray(v)) return v.map(x => typeof x === 'object' ? Object.values(x).join(' ') : x).join(', ');
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)){ const [y, m, d] = v.split('-'); return `${+d}. ${+m}. ${y}`; } return String(v); }
+function simPanel(p){
+  const d = SM.def, st = SM.st, w = d.world || {};
+  if (p.type === 'text') return `<div class="sim-body">${simText(simT(p.body || ''))}</div>`;
+  if (p.type === 'spis') return (p.roles || []).map(r => { const rd = (d.roles || []).find(x => x.id === r.role);
+    return `<div class="sim-card2"><h3>${esc(r.title || rd?.label || r.role)}: ${esc(RQSim.attr(d, st, r.role, 'name') || '—')}</h3><table class="sim-tbl">${(r.fields || []).map(f => { const k = r.role + '.' + f.id, lab = esc(f.label || simFieldLabel(f.id));
+      if (f.mode === 'visible') return `<tr><th>${lab}</th><td>${esc(fmtPlain(RQSim.attr(d, st, r.role, f.id)))}</td></tr>`;
+      if (f.mode === 'request') { const rev = st.revealed?.[k] != null, pend = st.pending.some(x => x.id === 'req:' + k);
+        return `<tr><th>${lab}</th><td>${rev ? esc(fmtPlain(RQSim.attr(d, st, r.role, f.id))) : pend ? '<span class="muted">vyžádáno, čeká se na odpověď…</span>' : `<button type="button" class="btn small" data-req="${esc(k)}">Vyžádat${f.from ? ' od ' + esc(f.from) : ''}${f.days ? ' (' + simDur(f.days * 24) + ')' : ''}</button>`}</td></tr>`; }
+      const fd = RQSim.fieldDef(d, r.role, f.id), cur = st.det?.[k]?.v;
+      const inp = fd?.type === 'bool' ? `<select class="input" data-det="${esc(k)}"><option value=""></option><option value="true"${cur === true ? ' selected' : ''}>ano</option><option value="false"${cur === false ? ' selected' : ''}>ne</option></select>`
+        : fd?.options?.length ? `<select class="input" data-det="${esc(k)}"><option value=""></option>${fd.options.map(o => `<option${o === cur ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+        : `<input class="input" ${fd?.type === 'number' ? 'type="number" step="any"' : fd?.type === 'date' ? 'type="date"' : ''} data-det="${esc(k)}" value="${esc(cur ?? '')}">`;
+      return `<tr class="det"><th>${lab}<small>určíte vy</small></th><td>${inp}</td></tr>`; }).join('')}</table></div>`; }).join('') || '<p class="muted">Spis je prázdný.</p>';
+  if (p.type === 'evidence'){ const holder = st.cast?.[p.role], units = (w.units || []).filter(u => u.holder_id === holder), fs = p.fields || ['sn', 'umisteni', 'stav'];
+    return `<p class="muted">${esc(p.intro ? simT(p.intro) : 'Evidence zdravotnických prostředků – ' + (RQSim.attr(d, st, p.role, 'name') || ''))}</p><table class="sim-tbl wide"><tr><th>Prostředek</th>${fs.map(f => `<th>${esc(simFieldLabel(f))}</th>`).join('')}</tr>
+      ${units.map(u => { const m = RQSim.merged(w, 'unit', u.id) || {}; return `<tr><td><b>${esc(m.vyrobek || '')}</b><br><small class="muted">${esc(m.vyrobce || '')}</small></td>${fs.map(f => `<td>${esc(fmtPlain(m[f]))}</td>`).join('')}</tr>`; }).join('') || `<tr><td colspan="${fs.length + 1}" class="muted">Žádné záznamy.</td></tr>`}</table>`; }
+  if (p.type === 'directory'){ const subs = (w.subjects || []).filter(x => !p.types?.length || p.types.includes(x.type)), fs = p.fields || ['adresa'], tl = id => (w.config?.subject_types || []).find(t => t.id === id)?.label || id;
+    return `<input class="input" placeholder="Hledat v adresáři…" data-dirq><table class="sim-tbl wide"><tr><th>Subjekt</th><th>Typ</th>${fs.map(f => `<th>${esc(simFieldLabel(f))}</th>`).join('')}</tr>
+      ${subs.map(x => { const m = RQSim.merged(w, 'subject', x.id) || {}; return `<tr data-dirrow="${esc((x.name + ' ' + tl(x.type)).toLowerCase())}"><td><b>${esc(x.name)}</b></td><td>${esc(tl(x.type))}</td>${fs.map(f => `<td>${esc(fmtPlain(m[f]))}</td>`).join('')}</tr>`; }).join('')}</table>`; }
+  return '';
 }
 // Ladicí lišta – jen pro redakci (zkušební průchod): zrychlení, posun času, stav
 function simDebugBar(){
@@ -197,10 +240,10 @@ function simDebugBind(){
 }
 async function simDo(id){
   if (SM.busy) return;
-  const a = SM.def.actions.find(x => x.id === id); if (!a) return;
+  const a = id.startsWith('req:') ? { id } : SM.def.actions.find(x => x.id === id); if (!a) return;
   if (a.confirm && !confirm(a.confirm)) return;
   let payload = null;
-  if (a.choice || a.form){ payload = await simDialog(a); if (!payload) return; }
+  if (a.choice || a.form || a.pick){ payload = await simDialog(a); if (!payload) return; }
   SM.busy = true;
   try {
     const n0 = SM.st.inbox.length;
@@ -224,9 +267,11 @@ function simDialog(a){
   return new Promise(resolve => {
     document.getElementById('simDlg')?.remove();
     const box = document.createElement('div'); box.id = 'simDlg'; box.className = 'fb-overlay';
-    const f = a.form, c = a.choice, days = a.days || 0;
+    const f = a.form, c = a.choice, pk = a.pick, days = a.days || 0;
+    const pc = pk ? RQSim.pickCandidates(SM.def, SM.st, pk) : [], tl = id => (SM.def.world?.config?.subject_types || []).find(t => t.id === id)?.label || id;
     box.innerHTML = `<form class="fb-dlg sim-dlg" role="dialog" aria-modal="true" aria-labelledby="simDlgH">
-      <h2 id="simDlgH">${esc(simT(c ? (c.prompt || a.label) : (f.title || a.label)))}</h2>${f && f.intro ? `<p class="muted">${esc(simT(f.intro))}</p>` : ''}
+      <h2 id="simDlgH">${esc(simT(c ? (c.prompt || a.label) : pk ? (pk.prompt || a.label) : (f.title || a.label)))}</h2>${f && f.intro ? `<p class="muted">${esc(simT(f.intro))}</p>` : ''}
+      ${pk ? `<input class="input" placeholder="Hledat…" data-pq><div class="sim-opts sim-pick">${pc.map((o, i) => `<label data-prow="${esc((o.name + ' ' + tl(o.type)).toLowerCase())}"><input type="radio" name="pk" value="${esc(o.id)}"${i ? '' : ' required'}> ${esc(o.name)} <span class="muted">· ${esc(tl(o.type))}</span></label>`).join('')}</div>` : ''}
       ${c ? `<div class="sim-opts">${c.options.map((o, i) => `<label><input type="radio" name="ch" value="${esc(o.id)}"${i ? '' : ' required'}> ${esc(simT(o.label))}</label>`).join('')}</div>` : ''}
       ${f ? (f.fields || []).map(fl => `<fieldset class="sim-field"><legend>${esc(simT(fl.label))}</legend>${
           fl.type === 'select' ? fl.options.map((o, i) => `<label><input type="radio" name="f_${esc(fl.id)}" value="${esc(o.id)}"${i ? '' : ' required'}> ${esc(simT(o.label))}</label>`).join('')
@@ -241,9 +286,11 @@ function simDialog(a){
     box.querySelector('form').onsubmit = e => {
       e.preventDefault(); const fd = new FormData(e.target);
       if (c) return done({ choice: fd.get('ch') });
+      if (pk) return done({ pick: fd.get('pk') });
       const out = {}; (f.fields || []).forEach(fl => { out[fl.id] = fl.type === 'checks' ? fd.getAll('f_' + fl.id) : (fd.get('f_' + fl.id) || ''); });
       done({ form: out });
     };
+    box.querySelector('[data-pq]')?.addEventListener('input', e => { const t = e.target.value.toLowerCase(); box.querySelectorAll('[data-prow]').forEach(r => { r.hidden = !r.dataset.prow.includes(t); }); });
     box.querySelector('input, textarea')?.focus();
   });
 }

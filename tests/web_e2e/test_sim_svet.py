@@ -14,10 +14,17 @@ DEF = {"version": 2, "module": "obecne", "title": "Test – měřidlo v nemocnic
             {"id": "servis", "label": "Servis", "kind": "subject", "filter": {"types": ["servis"]}}],
   "messages": {"m1": {"from": "{nemocnice}", "subject": "Měřidlo {kus.sn} – {kus.vyrobek}", "body": "Stanovené měřidlo: {kus.stanovene}. Pumpa {pumpa}, poslední BTK {pumpa.btk_posl}."}},
   "start_messages": ["m1"],
+  "ui": {"panels": [{"type": "spis", "label": "Spis", "roles": [{"role": "kus", "fields": [{"id": "sn", "mode": "visible"}, {"id": "vyrobek", "mode": "visible"},
+        {"id": "stanovene", "mode": "student", "label": "Je to stanovené měřidlo?"}, {"id": "overeni_posl", "mode": "request", "days": 1, "from": "AMS"}]}]},
+    {"type": "evidence", "label": "Evidence ZP", "role": "nemocnice", "fields": ["sn", "umisteni", "stav"]},
+    {"type": "directory", "label": "Adresář", "types": ["servis", "ams", "organ"], "fields": ["adresa"]}, {"type": "mail", "label": "Pošta"}]},
   "actions": [{"id": "a1", "label": "Prověřit {kus}", "days": 1, "goto": "f2", "stages": ["f1"]},
+              {"id": "a3", "label": "Zadat servis pumpy", "days": 0, "stages": ["f2"], "pick": {"prompt": "Komu zadáte servis pumpy {pumpa}?", "types": ["servis", "ams"], "correct": {"rel": {"kind": "servisuje", "to": "pumpa"}}}},
               {"id": "a2", "label": "Uzavřít", "days": 0, "end": True, "stages": ["f2"]}],
   "rules": [{"id": "r1", "label": "Měřidlo je stanovené", "ok": {"attr": {"role": "kus", "field": "stanovene"}, "eq": True}},
-            {"id": "r2", "label": "Servis je oprávněný pro pumpu", "ok": {"rel": {"from": "servis", "to": "pumpa", "kind": "servisuje"}}}],
+            {"id": "r2", "label": "Servis je oprávněný pro pumpu", "ok": {"rel": {"from": "servis", "to": "pumpa", "kind": "servisuje"}}},
+            {"id": "r3", "label": "Správně určeno stanovené měřidlo", "ok": {"det": {"role": "kus", "field": "stanovene"}, "is": "correct"}},
+            {"id": "r4", "label": "Servis zadán oprávněné firmě", "ok": {"picked": {"action": "a3", "ok": True}}}],
   "outcomes": [{"min": 0, "label": "Hotovo", "text": ""}]}
 import uuid
 if not c.execute("select 1 from publications limit 1").fetchone():      # studentská část potřebuje publikaci
@@ -43,6 +50,10 @@ with sync_playwright() as pw:
     if not card.evaluate('d => d.open'): card.locator('summary').click(); time.sleep(0.2)
     card.locator('[data-rtypes] input[value=nb]').check(); time.sleep(0.6)
     print('nová role – kandidáti:', p.locator('.se-body details.se-card').last.locator('.se-sub p.fine', has_text='Vyhovuje').inner_text())
+    p.click('.se-tabs [data-tab=ui]'); time.sleep(0.4)
+    print('panely:', [t.split('\n')[0] for t in p.locator('.se-body details.se-card summary').all_inner_texts()])
+    p.locator('.se-body details.se-card summary').first.click(); time.sleep(0.3)
+    p.screenshot(path='/tmp/s5-pohled.png', full_page=True)
     p.click('.se-tabs [data-tab=stages]'); time.sleep(0.4)
     print('fáze:', p.locator('.se-flow .se-stage').all_inner_texts())
     p.screenshot(path='/tmp/s2-faze.png', full_page=True)
@@ -60,11 +71,24 @@ with sync_playwright() as pw:
     p.goto('http://127.0.0.1:8765/ctecka/#/simulace/test-svet'); p.fill('#rqUser', 'vojta'); p.fill('#rqPass', 'Heslo12345AB'); p.click('button[type=submit]')
     p.wait_for_selector('#simStart'); p.click('#simStart'); time.sleep(1.5)
     print('role studenta:', p.locator('.sim-head .muted').first.inner_text(), '| fáze:', p.locator('.sim-stage').inner_text())
+    p.click('.sim-tabs button:has-text("Pošta")'); time.sleep(0.4)
     print('zpráva:', p.locator('.sim-msg h2').inner_text(), '|', p.locator('.sim-msg .sim-body').inner_text().replace('\n', ' '))
     print('akce:', p.locator('.sim-act span').all_inner_texts())
+    print('záložky:', p.locator('.sim-tabs button').all_inner_texts())
+    p.click('.sim-tabs button:has-text("Spis")'); time.sleep(0.4)
+    p.select_option('[data-det="kus.stanovene"]', 'true'); time.sleep(0.8)
+    p.click('[data-req="kus.overeni_posl"]'); time.sleep(1)
+    print('spis:', p.locator('.sim-card2').inner_text().replace('\n', ' | ')[:300])
     p.screenshot(path='/tmp/s4-student.png', full_page=True)
+    p.click('.sim-tabs button:has-text("Evidence")'); time.sleep(0.4); print('evidence řádků:', p.locator('.sim-tbl.wide tr').count() - 1)
+    p.click('.sim-tabs button:has-text("Adresář")'); time.sleep(0.4); print('adresář řádků:', p.locator('.sim-tbl.wide tr').count() - 1)
+    p.screenshot(path='/tmp/s6-adresar.png', full_page=True)
     p.locator('.sim-act', has_text='Prověřit').click(); time.sleep(1.2)
     print('po akci – fáze:', p.locator('.sim-stage').inner_text(), '| akce:', p.locator('.sim-act span').all_inner_texts())
-    time.sleep(1)
-    print('DB průchod – snímek světa:', c.execute("select world is not null, jsonb_array_length(world->'units'), state->'cast'->>'kus' from sim_runs where scenario_id='test-svet' order by started_at desc limit 1").fetchone())
+    p.locator('.sim-act', has_text='Zadat servis').click(); time.sleep(0.5)
+    print('výběr – otázka:', p.locator('#simDlgH').inner_text(), '| nabídka:', p.locator('#simDlg .sim-pick label').all_inner_texts())
+    p.locator('#simDlg .sim-pick label', has_text='ServisPlus').locator('input').check(); p.click('#simDlg button[type=submit]'); time.sleep(1)
+    p.locator('.sim-act', has_text='Uzavřít').click(); time.sleep(2.5)
+    print('rozbor:', [t.replace('\n', ' ')[:60] for t in p.locator('.sim-rules li').all_inner_texts()])
+    print('DB průchod:', c.execute("select world is not null, state->'cast'->>'kus', state->'det', state->'revealed' is not null from sim_runs where scenario_id='test-svet' order by started_at desc limit 1").fetchone())
 print('chyby:', errs or 'žádné')

@@ -56,6 +56,12 @@
     if (c.attr) return cmp(attr(st, c.attr.role, c.attr.field), c);
     if (c.rel) return relHolds(st, c.rel);
     if (c.cast) return st.cast?.[c.cast] != null;
+    if (c.det) { const k = c.det.role + '.' + c.det.field, d = st.det?.[k];
+      if (c.is === 'unset') return !d; if (c.is === 'correct') return !!d && detOk(c.det.role, c.det.field, d.v); if (c.is === 'wrong') return !!d && !detOk(c.det.role, c.det.field, d.v);
+      return cmp(d?.v, c); }
+    if (c.revealed) return st.revealed?.[c.revealed.role + '.' + c.revealed.field] != null;
+    if (c.picked) { const a = (CTX.def?.actions || []).find(x => x.id === c.picked.action), v = a ? st.vars[a.pick?.var || a.id] : undefined;
+      if (v == null) return c.picked.ok === 'none'; if (c.picked.ok === 'none') return false; const ok = pickOk(st, a.pick, v); return c.picked.ok === false ? !ok : ok; }
     if (c.var) return cmp(st.vars[c.var], c);
     return true;
   }
@@ -76,7 +82,7 @@
 
   // ---------- svět (snímek katalogu) ----------
   // kontext: definice právě zpracovávaného scénáře (svět = def.world); nastavují ho veřejné funkce
-  const CTX = { def: null };
+  const CTX = { def: null, st: null };
   const W = () => CTX.def?.world || {};
   function ent(w, kind, id) { const L = { subject: w.subjects, product: w.products, model: w.models, unit: w.units }[kind] || []; return L.find(x => x.id === id) || null; }
   const sname = (w, id) => ent(w, 'subject', id)?.name;
@@ -147,6 +153,38 @@
     if (typeof v === 'string' && /^s-/.test(v) && sname(W(), v)) return sname(W(), v);
     return String(v);
   }
+  // ---------- co student vidí: spis (role a jejich údaje), určení a vyžádání ----------
+  // def.ui.panels[{type:'spis', roles:[{role, fields:[{id, mode:'visible'|'request'|'student', days, label}]}]}]
+  function spisFields(def) { const out = []; ((def.ui && def.ui.panels) || []).filter(p => p.type === 'spis').forEach(p => (p.roles || []).forEach(r => (r.fields || []).forEach(f => out.push({ role: r.role, ...f })))); return out; }
+  function fieldDef(def, role, field) {
+    const r = roleDef(def, role), c = def.world?.config || {}; if (!r) return null;
+    const L = r.kind === 'subject' ? [...(c.common_subject_fields || []), ...(c.subject_types || []).flatMap(t => t.fields || [])]
+      : [...(c.unit_fields || []), ...(c.model_fields || []), ...(c.product_fields || [])];
+    return L.find(f => f.id === field) || null;
+  }
+  function detOk(role, field, v) {
+    const truth = attr(CTX.st || {}, role, field), fd = CTX.def ? fieldDef(CTX.def, role, field) : null;
+    if (fd?.type === 'bool' || typeof truth === 'boolean') return !!truth === (v === true || v === 'true');
+    if (fd?.type === 'number' || typeof truth === 'number') { const tol = Number(CTX.def ? spisFields(CTX.def).find(f => f.role === role && f.id === field)?.tol : 0) || 0; return Math.abs(Number(v) - Number(truth)) <= tol + 1e-9; }
+    return String(v ?? '').trim().toLowerCase() === String(truth ?? '').trim().toLowerCase();
+  }
+  // výběr subjektu (akce typu pick): správně, když vybraný je obsazen v roli / má vztah k roli / splní podmínky
+  function pickOk(st, pick, id) {
+    const c = pick?.correct || {}, w = W();
+    if (c.role) return st.cast?.[c.role] === id;
+    if (c.rel) { const tmp = { ...st, cast: { ...st.cast, __pick: id } }, sv = CTX.def; CTX.def = { ...sv, roles: [...(sv.roles || []), { id: '__pick', kind: 'subject' }] };
+      try { return relHolds(tmp, { kind: c.rel.kind, from: '__pick', to: c.rel.to }); } finally { CTX.def = sv; } }
+    if (c.where) { const d = merged(w, 'subject', id) || {}; return c.where.every(x => cmp(d[x.field], x)); }
+    return false;
+  }
+  function pickCandidates(def, st, pick) { const w = def.world || {}; return (w.subjects || []).filter(x => !pick?.types?.length || pick.types.includes(x.type)).map(x => ({ id: x.id, name: x.name, type: x.type })); }
+  function determine(def, st0, role, field, value) {
+    CTX.def = def; const st = clone(st0), k = role + '.' + field, f = spisFields(def).find(x => x.role === role && x.id === field);
+    if (!f || f.mode !== 'student') throw new Error('Tento údaj se neurčuje.');
+    (st.det = st.det || {})[k] = { v: value, t: st.t };
+    const fd = fieldDef(def, role, field); st.log.push({ t: st.t, kind: 'det', text: `Určeno: ${f.label || fd?.label || field} – ${fmtVal(st, role, field, value)}` });
+    CTX.st = st; settle(def, st); return st;
+  }
   function text(def, st, s) {
     if (s == null || !st || !(def.roles || []).length) return s;
     return String(s).replace(/\{([a-z0-9_]+)(?:\.([a-z0-9_]+))?\}/gi, (all, role, field) => {
@@ -211,8 +249,21 @@
       if (Array.isArray(o.stages)) o.stages.forEach(x => { if (!stIds.has(x)) err.push(`Odkaz na neznámou fázi „${x}“.`); });
       if (typeof o.stage === 'string' && !stIds.has(o.stage)) err.push(`Podmínka odkazuje na neznámou fázi „${o.stage}“.`);
       if (o.attr && !roles.has(o.attr.role)) err.push(`Podmínka odkazuje na neznámou roli „${o.attr.role}“.`);
-      if (o.rel) [o.rel.from, o.rel.to].forEach(x => { if (!roles.has(x)) err.push(`Podmínka na vztah odkazuje na neznámou roli „${x}“.`); });
+      if (o.rel && 'from' in o.rel) [o.rel.from, o.rel.to].forEach(x => { if (!roles.has(x)) err.push(`Podmínka na vztah odkazuje na neznámou roli „${x}“.`); });
       if (o.wset) Object.keys(o.wset).forEach(k => { if (!roles.has(k.split('.')[0])) err.push(`Změna údaje „${k}“: neznámá role.`); });
+    });
+    ((def.ui && def.ui.panels) || []).forEach((p, i) => {
+      const w = `Panel „${p.label || p.type}“`;
+      if (!['mail', 'spis', 'evidence', 'directory', 'ind', 'log', 'text'].includes(p.type)) err.push(`${w}: neznámý typ.`);
+      (p.roles || []).forEach(r => { if (!roles.has(r.role)) err.push(`${w}: neznámá role „${r.role}“.`); (r.fields || []).forEach(f => { if (!['visible', 'request', 'student'].includes(f.mode)) err.push(`${w}: údaj ${r.role}.${f.id} má neznámý režim.`); }); });
+      if (p.type === 'evidence' && p.role && !roles.has(p.role)) err.push(`${w}: neznámá role „${p.role}“.`);
+    });
+    acts.forEach(a => { if (a.pick?.correct?.role && !roles.has(a.pick.correct.role)) err.push(`Akce ${a.id}: správná odpověď odkazuje na neznámou roli „${a.pick.correct.role}“.`);
+      if (a.pick?.correct?.rel && !roles.has(a.pick.correct.rel.to)) err.push(`Akce ${a.id}: vztah odkazuje na neznámou roli „${a.pick.correct.rel.to}“.`); });
+    const sfK = new Set(spisFields(def).map(f => f.role + '.' + f.id));
+    walk([acts, def.events, def.rules, def.end_when], o => {
+      if (o.det && !sfK.has(o.det.role + '.' + o.det.field)) err.push(`Podmínka na určení ${o.det.role}.${o.det.field}: tento údaj student v pohledu neurčuje.`);
+      if (o.picked && !acts.some(a => a.id === o.picked.action && a.pick)) err.push(`Podmínka na výběr subjektu odkazuje na akci „${o.picked.action}“, která výběr nemá.`);
     });
     // zástupné značky {role.pole} v textech
     const strs = []; const sw = o => { if (typeof o === 'string') strs.push(o); else if (o && typeof o === 'object') Object.values(o).forEach(sw); };
@@ -259,7 +310,7 @@
     if (b.end) { st.ended = true; st.phase = 'end'; st.log.push({ t: st.t, kind: 'end', text: 'Čas simulace vypršel.' }); }
   }
   // vyhodnotí vše, co má v čase st.t nastat (dokončené akce, události), dokud se něco děje
-  function settle(def, st) {
+  function settle(def, st) { CTX.st = st;
     let again = true, guard = 0;
     while (again && !st.ended && guard++ < 200) {
       again = false;
@@ -280,6 +331,7 @@
     }
   }
   function complete(def, st, p) {
+    if (p.id.startsWith('req:')) { (st.revealed = st.revealed || {})[p.id.slice(4)] = st.t; st.log.push({ t: st.t, kind: 'act', text: (p.async ? 'Dokončeno: ' : '') + p.text }); return; }
     const a = (def.actions || []).find(x => x.id === p.id); if (!a) return;
     if (a.choice) { const o = a.choice.options.find(x => x.id === p.payload?.choice); if (o) effects(def, st, o); }
     if (!a.repeat || st.done[a.id] == null) st.done[a.id] = st.t;
@@ -291,7 +343,7 @@
   // ---------- průběh ----------
   function start(def, seed) { CTX.def = def;
     const st = { v: 2, t: 0, phase: 'run', prep_ms: 0, seed: (seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0, sched: {}, pending: [], started: {},
-      vars: {}, done: {}, fired: {}, inbox: [], log: [], ended: false, stage: def.stages?.[0]?.id || null, cast: {}, wset: {} };
+      vars: {}, done: {}, fired: {}, inbox: [], log: [], ended: false, stage: def.stages?.[0]?.id || null, cast: {}, wset: {}, det: {}, revealed: {} };
     castRoles(def, st);
     (def.indicators || []).forEach(i => { if (i.var) st.vars[i.var] = Number(i.start) || 0; });
     deliver(def, st, def.prep_messages);
@@ -299,7 +351,7 @@
     return begin(def, st);
   }
   // konec přípravy → začíná krize
-  function begin(def, st0) { CTX.def = def;
+  function begin(def, st0) { CTX.def = def; CTX.st = st0 || null;
     const st = st0.phase === 'prep' ? clone(st0) : st0;
     st.phase = 'run'; st.prep_ms = 0;
     deliver(def, st, def.start_messages); settle(def, st);
@@ -317,13 +369,14 @@
     }
     return st;
   }
-  function actions(def, st) { CTX.def = def;
+  function actions(def, st) { CTX.def = def; CTX.st = st;
     return (def.actions || []).filter(a => inStage(a, st)).filter(a => a.repeat || (st.done[a.id] == null && !st.pending.some(p => p.id === a.id)))
       .filter(a => !(live(def) && a.id === (def.time?.wait_action || 'a_wait')))
       .map(a => ({ a, ok: !st.ended && st.phase === 'run' && test(a.when, st), need: st.phase === 'prep' ? 'Nejdřív se seznamte s podklady.' : (a.need || '') }));
   }
   // Provede akci; payload = {choice:id} nebo {form:{pole:hodnota}}. V běžícím čase akce s délkou běží souběžně.
   function act(def, st0, id, payload) { CTX.def = def;
+    if (id.startsWith('req:')) return request(def, st0, id.slice(4));
     const a = (def.actions || []).find(x => x.id === id); if (!a) throw new Error('Neznámá akce ' + id);
     let st = clone(st0); if (st.ended) return st;
     if (st.phase !== 'run') throw new Error('Simulace ještě nezačala.');
@@ -334,6 +387,7 @@
       text += ': ' + o.label; st.vars[a.choice.var || a.id] = o.id;
     }
     if (a.form) (a.form.fields || []).forEach(f => { st.vars[`form.${a.id}.${f.id}`] = payload?.form?.[f.id] ?? (f.type === 'checks' ? [] : ''); });
+    if (a.pick) { const v = payload?.pick; if (!v) throw new Error('Vyberte subjekt.'); st.vars[a.pick.var || a.id] = v; text += ': ' + (sname(W(), v) || v); }
     st.started[a.id] = st.started[a.id] ?? st.t;
     const dur = (a.days || 0) * H;
     if (live(def) && dur > 0) {
@@ -347,7 +401,19 @@
     settle(def, st);
     return st;
   }
-  function evaluate(def, st) { CTX.def = def;
+  // vyžádání skrytého údaje: trvá f.days dní (při běžícím čase souběžně), pak se údaj odkryje
+  function request(def, st0, k) {
+    let st = clone(st0); if (st.ended) return st; CTX.st = st;
+    const [role, field] = k.split('.'), f = spisFields(def).find(x => x.role === role && x.id === field);
+    if (!f || f.mode !== 'request') throw new Error('Tento údaj nelze vyžádat.');
+    if (st.revealed?.[k] != null || st.pending.some(p => p.id === 'req:' + k)) throw new Error('Údaj už je vyžádaný.');
+    const fd = fieldDef(def, role, field), lab = `Vyžádat: ${f.label || fd?.label || field}${f.from ? ' (' + f.from + ')' : ''}`, dur = (Number(f.days) || 0) * H;
+    if (live(def) && dur > 0) { st.pending.push({ id: 'req:' + k, due: st.t + dur, text: lab, async: true }); st.log.push({ t: st.t, kind: 'start', text: 'Zahájeno: ' + lab }); settle(def, st); return st; }
+    if (dur > 0) st = advance(def, st, dur);
+    if (st.ended) return st;
+    complete(def, st, { id: 'req:' + k, text: lab }); settle(def, st); return st;
+  }
+  function evaluate(def, st) { CTX.def = def; CTX.st = st;
     const items = (def.rules || []).filter(r => test(r.only_if, st)).map(r => ({ rule: r, ok: test(r.ok, st) }));
     const w = x => x.rule.weight == null ? 1 : Number(x.rule.weight) || 0, tot = items.reduce((a, x) => a + w(x), 0);
     const pct = tot ? Math.round(items.filter(x => x.ok).reduce((a, x) => a + w(x), 0) / tot * 100) : 0;
@@ -420,9 +486,16 @@
           const av = actions(def, st).filter(x => x.ok && !(x.a.repeat && x.a.days > 0 && !x.a.choice && !x.a.form));
           const endA = av.filter(x => x.a.end), other = av.filter(x => !x.a.end);
           if (!av.length || R() < 0.35 || (!other.length && R() < 0.85)) { st = advance(def, st, live(def) ? 6 : 24); seenSt.add(st.stage); continue; }
+          // občas vyžádá skrytý údaj nebo určí údaj sám
+          const sf = spisFields(def), reqs = sf.filter(f => f.mode === 'request' && st.revealed?.[f.role + '.' + f.id] == null && !st.pending.some(p => p.id === `req:${f.role}.${f.id}`)), dets = sf.filter(f => f.mode === 'student' && !st.det?.[f.role + '.' + f.id]);
+          if (reqs.length && R() < 0.15) { const f = reqs[Math.floor(R() * reqs.length)]; st = act(def, st, `req:${f.role}.${f.id}`); continue; }
+          if (dets.length && R() < 0.2) { const f = dets[Math.floor(R() * dets.length)], fd = fieldDef(def, f.role, f.id), tr = attr(st, f.role, f.id);
+            const v = fd?.type === 'bool' ? R() < 0.5 : fd?.options?.length ? fd.options[Math.floor(R() * fd.options.length)] : fd?.type === 'number' ? (R() < 0.5 ? tr : Number(tr || 0) + 1) : (R() < 0.5 ? tr : 'x');
+            st = determine(def, st, f.role, f.id, v); continue; }
           const pick = other.length && (R() > 0.03 || !endA.length) ? other[Math.floor(R() * other.length)] : endA[Math.floor(R() * endA.length)];
           const a = pick.a, pl = {};
           if (a.choice) pl.choice = a.choice.options[Math.floor(R() * a.choice.options.length)]?.id;
+          if (a.pick) { const cs = pickCandidates(def, st, a.pick); pl.pick = cs[Math.floor(R() * cs.length)]?.id; if (!pl.pick) continue; }
           if (a.form) { pl.form = {}; (a.form.fields || []).forEach(f => { const os = (f.options || []).map(o => o.id);
             pl.form[f.id] = f.type === 'checks' ? os.filter(() => R() < 0.5) : f.type === 'select' ? os[Math.floor(R() * os.length)] : (R() < 0.5 ? 'text' : ''); }); }
           st = act(def, st, a.id, pl); seenSt.add(st.stage);
@@ -441,7 +514,7 @@
     return res;
   }
   const ctxWrap = fn => (def, ...a) => { CTX.def = def; return fn(...a); };
-  root.RQSim = { test: (c, st, def) => { if (def) CTX.def = def; return test(c, st); }, validate, warnings, simulate, start, begin, advance, actions, act, evaluate, clock, upgrade, live: def => live(def), H,
+  root.RQSim = { test: (c, st, def) => { if (def) CTX.def = def; CTX.st = st; return test(c, st); }, determine, spisFields, fieldDef: (def, r, f) => { CTX.def = def; return fieldDef(def, r, f); }, pickCandidates, pickOk: (def, st, pick, id) => { CTX.def = def; CTX.st = st; return pickOk(st, pick, id); }, detOk: (def, st, r, f, v) => { CTX.def = def; CTX.st = st; return detOk(r, f, v); }, validate, warnings, simulate, start, begin, advance, actions, act, evaluate, clock, upgrade, live: def => live(def), H,
     text: (def, st, s) => { CTX.def = def; return text(def, st, s); }, attr: (def, st, role, field) => { CTX.def = def; return attr(st, role, field); },
     merged: (world, kind, id) => merged(world, kind, id), candidates: ctxWrap((st, r) => candidates(CTX.def, st, r)), cast: ctxWrap(st => { castRoles(CTX.def, st); return st.cast; }) };
 })(typeof window !== 'undefined' ? window : globalThis);

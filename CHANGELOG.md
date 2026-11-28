@@ -1,5 +1,16 @@
 # Změny
 
+## 0.42.0 – 2026-11-28 · Pohled studenta podle scénáře
+- Editor událostí, nová záložka **Pohled studenta**: panely, které student vidí jako záložky (Pošta, Spis, Evidence ZP
+  subjektu, Adresář subjektů, Text / podklady) – pro každý druh simulace jiné rozvržení; hotová rozvržení
+  „Pošta + Spis“ a „Evidence + Adresář + Pošta“. Bez panelů zůstává klasický pohled.
+- **Spis**: u každého údaje role režim *viditelné* / *na vyžádání* (student si údaj vyžádá, stojí čas, od koho) /
+  *určí student* (student hodnotu zapíše sám; u čísel tolerance).
+- Nový typ akce **Výběr subjektu z katalogu** (např. komu zadat servis) – správně, když vybraný je obsazen v roli,
+  nebo má k roli vztah (např. oprávněný servis k pumpě).
+- Nové podmínky: **Určení studentem** (správně / špatně / neurčeno), **Vyžádaný údaj**, **Výběr subjektu**
+  (správný / špatný / nevybráno). Kontrola při tvorbě a zkušební průchody naslepo s nimi počítají.
+
 ## 0.41.0 – 2026-11-28 · Scénáře nad katalogem, fáze a kontrola při tvorbě
 - Editor událostí, nová záložka **Role a svět**: role scénáře (subjekt, druh produktu, výrobek, kus) obsazené pevně,
   náhodně z položek splňujících podmínky (typ subjektu, „patří k roli“, podmínky na údaje), nebo odvozeně z jiné role

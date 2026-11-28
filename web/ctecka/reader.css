@@ -679,3 +679,21 @@ a.top-btn{text-decoration:none;display:inline-flex;align-items:center}
 .sim-ind b{font-size:17px}
 .sim-stage{display:inline-block;margin-top:6px;padding:2px 10px;border-radius:999px;background:#e3efed;color:#135f62;font-size:12px;font-weight:700}
 .sim-log li.k-stage,.sim-timeline li.k-stage{font-weight:700;color:#135f62}
+/* simulace – pohled podle scénáře (panely) */
+.sim-grid2{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.sim-main{min-width:0}
+.sim-tabs{display:flex;gap:4px;border-bottom:1px solid #dde6e5;margin-bottom:12px;flex-wrap:wrap}
+.sim-tabs button{border:0;background:none;padding:8px 14px;font-weight:650;color:#4d6469;border-bottom:2px solid transparent;cursor:pointer;font:inherit}
+.sim-tabs button.on{color:#135f62;border-bottom-color:#135f62}
+.sim-tabs .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c2410c;vertical-align:middle}
+.sim-mail{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px}
+.sim-card2{border:1px solid #dde6e5;border-radius:12px;padding:12px 14px;margin-bottom:12px;background:#fff}
+.sim-card2 h3{margin:0 0 8px;font-size:15px}
+.sim-tbl{width:100%;border-collapse:collapse;font-size:14px}
+.sim-tbl th,.sim-tbl td{text-align:left;padding:6px 8px;border-bottom:1px solid #edf2f1;vertical-align:top}
+.sim-tbl th{font-weight:600;color:#4d6469;width:40%}
+.sim-tbl.wide th{width:auto}
+.sim-tbl tr.det th small{display:block;font-weight:500;color:#9a5b00;font-size:11px}
+.sim-tbl .input{max-width:260px}
+.sim-pick{max-height:50vh;overflow:auto}
+@media (max-width:900px){.sim-grid2,.sim-mail{grid-template-columns:1fr}}
