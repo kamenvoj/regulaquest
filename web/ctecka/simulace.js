@@ -102,6 +102,12 @@ function simMount(){
     moduleLabel: (SM.area && SM.area.title) || SIM_MODULES[SM.def.module] || SM.def.module || '',
     tools: simAdmin(), toast: m => toast(m), ref: simRef, back: '<a class="btn" href="#/simulace">Zpět</a>',
     save: (st, result) => { SM.st = st; return simSave(result); },
+    // posouzení vyučujícím a ruční zásahy (průchod musí být uložený – má id)
+    review: async (key, r, a, sum) => { await SM.save; if (!SM.run) throw new Error('průchod ještě není uložený');
+      const { error } = await RQ.client.rpc('rq_sim_review_submit', { p_run: SM.run, p_key: key, p_action: r.action, p_label: a ? RQSim.text(SM.def, SM.st, a.label) : r.action, p_payload: { raw: r.payload, summary: sum, day: Math.round(r.t / 2.4) / 10 } });
+      if (error) throw new Error(error.message); },
+    poll: async () => { if (!SM.run) return null; const { data, error } = await RQ.client.rpc('rq_sim_updates', { p_run: SM.run }); if (error) throw error; return data; },
+    ack: async (rs, is) => { await SM.save; const { error } = await RQ.client.rpc('rq_sim_updates_ack', { p_run: SM.run, p_reviews: rs, p_interventions: is }); if (error) throw error; },
     restart: async () => { await simSave({ pct: null, outcome: 'Nedokončeno', ok: [], bad: [] }); SM.st = null; SM.run = null; await simLoad(SM.sid); simMount(); },
     finish: async (st, ev) => {
       SM.st = st;

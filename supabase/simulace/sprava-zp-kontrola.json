@@ -92,6 +92,12 @@
    "subject": "Řád zdravotnické techniky (výňatek)",
    "body": "- každý zdravotnický prostředek je v evidenci oddělení zdravotnické techniky,\n- BTK, opravy a servis zadává oddělení jen osobám, které k tomu mají oprávnění (u servisu oprávnění od výrobce),\n- obsluhovat prostředek smí jen proškolený personál; instruktáž provádí výrobce nebo osoba jím pověřená, popř. proškolená osoba nemocnice podle návodu,\n- stanovená měřidla se používají jen s platným ověřením,\n- u zdrojů ionizujícího záření se hlídají zkoušky (přejímací, dlouhodobé stability, provozní stálosti).",
    "kind": ""
+  },
+  "m_neohlasena": {
+   "from": "SÚKL (simulace)",
+   "kind": "Kontrola",
+   "subject": "Kontrola dnes – neohlášená",
+   "body": "Dobrý den, inspektoři SÚKL jsou na místě a zahajují kontrolu ještě dnes. Připravte prosím evidenci zdravotnických prostředků a záznamy o BTK, instruktážích a ověření měřidel."
   }
  },
  "prep_messages": [
@@ -147,7 +153,21 @@
       "label": "Nechat ho zkalibrovat v servisu a používat dál"
      }
     ]
-   }
+   },
+   "feedback": [
+    {
+     "when": {
+      "var": "a_tlak",
+      "eq": "stop"
+     },
+     "tone": "ok",
+     "text": "Správně – stanovené měřidlo bez platného ověření se nesmí používat."
+    },
+    {
+     "tone": "bad",
+     "text": "Pozor: tlakoměr nemá platné ověření. Objednané ověření ani kalibrace v servisu neopravňují ho používat."
+    }
+   ]
   },
   {
    "id": "a_btk",
@@ -255,6 +275,58 @@
    }
   },
   {
+   "id": "a_zprava",
+   "group": "Hlášení a komunikace",
+   "label": "Poslat řediteli zprávu o připravenosti na kontrolu",
+   "days": 0,
+   "form": {
+    "title": "Zpráva řediteli o připravenosti na kontrolu",
+    "intro": "Stručně shrňte, co jste zjistili a co jste zařídili.",
+    "fields": [
+     {
+      "id": "txt",
+      "type": "text",
+      "label": "Zjištění a opatření"
+     }
+    ]
+   },
+   "feedback": [
+    {
+     "when": {
+      "text": {
+       "field": "form.a_zprava.txt",
+       "min_len": 80
+      }
+     },
+     "tone": "info",
+     "text": "Zpráva odešla řediteli. Vyjádří se – sledujte zprávy."
+    },
+    {
+     "tone": "bad",
+     "text": "Zpráva je hodně stručná – ředitel bude nejspíš chtít podrobnosti."
+    }
+   ],
+   "review": {
+    "prompt": "Posuďte zprávu o připravenosti na kontrolu",
+    "from": "Ředitel nemocnice",
+    "timeout_days": 2,
+    "timeout_verdict": "ok",
+    "verdicts": [
+     {
+      "id": "ok",
+      "label": "Přijato",
+      "text": "Děkuji, zpráva je v pořádku."
+     },
+     {
+      "id": "back",
+      "label": "Vráceno k doplnění",
+      "text": "Zprávu prosím doplňte – chybí podstatné body (měřidla, BTK, instruktáže, rentgen).",
+      "retry": true
+     }
+    ]
+   }
+  },
+  {
    "id": "a_wait",
    "group": "Čas",
    "label": "Počkat jeden den",
@@ -301,6 +373,17 @@
    "messages": [
     "m_kontrola"
    ]
+  },
+  {
+   "id": "e_neohlasena",
+   "manual": true,
+   "label": "Neohlášená kontrola SÚKL",
+   "messages": [
+    "m_neohlasena"
+   ],
+   "set": {
+    "neohlasena": true
+   }
   }
  ],
  "cases": [
@@ -485,6 +568,21 @@
    },
    "good": "ZDS proběhla v říjnu 2024 a platí 12 měsíců – správně jste ji objednali u držitele povolení SÚJB.",
    "bad": "Poslední ZDS byla v říjnu 2024 (interval 12 měsíců). Zkoušku dlouhodobé stability provádí jen držitel povolení k hodnocení vlastností zdroje ionizujícího záření."
+  },
+  {
+   "id": "r_zprava",
+   "label": "Zpráva vedení přijata",
+   "only_if": {
+    "started": "a_zprava"
+   },
+   "ok": {
+    "reviewed": {
+     "action": "a_zprava",
+     "verdict": "ok"
+    }
+   },
+   "good": "Vedení má přehled o stavu techniky a o tom, co jste zařídili.",
+   "bad": "Zpráva vedení nebyla přijata – musí obsahovat zjištění i přijatá opatření."
   }
  ],
  "outcomes": [

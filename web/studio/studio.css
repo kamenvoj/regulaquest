@@ -763,3 +763,20 @@ body:not(.space-sim) .rail [data-space="sim"]{display:none}
 .se-main.se-full{grid-template-columns:minmax(0,1fr)}
 .se-trynote{margin:0 0 10px}
 #seTry .sim-page{max-width:none}
+/* vedení simulací – posuzování a zásahy */
+.st-list{display:grid;gap:12px;max-width:980px}
+.st-card{background:#fff;border:1px solid #dfe7e6;border-radius:13px;padding:16px 18px}
+.st-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.st-h b{font-size:14px}
+.st-prompt{font-size:12px;color:#5b6f75;margin:8px 0 4px;font-style:italic}
+.st-dl{display:grid;grid-template-columns:minmax(140px,28%) 1fr;gap:6px 14px;margin:10px 0;font-size:13px;background:#f7faf9;border-radius:9px;padding:10px 12px}
+.st-dl dt{font-weight:700;color:#47636b}.st-dl dd{margin:0;white-space:pre-wrap}
+.st-v{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.st-card .textarea{min-height:52px;margin-top:6px}
+.st-empty{padding:20px 0}
+.st-man{max-width:1100px}.st-man .form-field{max-width:520px}
+.st-sel{display:flex;gap:8px;align-items:center;margin:6px 0 10px;font-size:12px}
+.st-send{margin-top:16px;background:#f7faf9;border:1px solid #e1e9e9;border-radius:12px;padding:14px 16px}
+.se-fb{border:1px solid #e3eaea;border-radius:10px;padding:8px 10px;margin:8px 0;background:#fcfdfd}
+.se-rev{background:#f7f8ff}
+.se-verdict{background:#fff}

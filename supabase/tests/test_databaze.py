@@ -806,6 +806,36 @@ class DatabaseTest(unittest.TestCase):
         self.call('rq_sim_unit_event_delete', eid); self.call('rq_sim_training_delete', tid); self.call('rq_sim_staff_delete', oid)
         self.as_user(STUDENT); self.fails('', 'rq_sim_staff_save', None, {'holder_id': 's-lipovec', 'role': 'X'})
 
+    def test_sim_reviews(self):
+        self.as_user(ADMIN)
+        d = {'title': 'Posouzení', 'module': 'vigilance', 'actions': [{'id': 'a', 'label': 'Hlášení', 'review': {'verdicts': [{'id': 'ok', 'label': 'Přijato'}]}}],
+             'events': [{'id': 'm', 'label': 'Ruční', 'manual': True}]}
+        sid = self.call('rq_sim_save_scenario', None, {'definition': d}); self.call('rq_sim_save_scenario', sid, {'status': 'ready'})
+        grp = self.sql("select group_id::text from profiles where user_id = %s", STUDENT)[0][0]
+        self.con.execute('select rq_sim_set_group(%s, %s::uuid, null::date, true)', (sid, grp))
+        self.as_user(STUDENT)
+        run = str(self.call('rq_sim_save_run', sid, None, {'t': 24}))
+        self.call('rq_sim_review_submit', run, 'a@2400', 'a', 'Hlášení', {'summary': [{'label': 'Text', 'value': 'x'}]})
+        self.call('rq_sim_review_submit', run, 'a@2400', 'a', 'Hlášení', None)          # opakované odeslání nevadí
+        self.fails('', 'rq_sim_review_queue', 'wait')                                  # fronta jen pro správce
+        self.as_user(STUDENT2); self.fails('nenalezen', 'rq_sim_review_submit', run, 'b', 'a', '', None); self.fails('nenalezen', 'rq_sim_updates', run)
+        self.as_user(ADMIN)
+        q = [x for x in self.call('rq_sim_review_queue', 'wait') if x['run_id'] == run]
+        self.assertEqual(len(q), 1); self.assertEqual(q[0]['day'], 1); self.assertTrue(q[0]['username'])
+        self.assertGreaterEqual(self.call('rq_sim_review_count'), 1)
+        self.fails('Neznámý verdikt', 'rq_sim_review_decide', q[0]['id'], 'xx', '')
+        self.call('rq_sim_review_decide', q[0]['id'], 'ok', 'Dobře')
+        self.fails('posouzená', 'rq_sim_review_decide', q[0]['id'], 'ok', '')
+        self.assertEqual(self.con.execute('select rq_sim_intervene(%s::uuid[], %s, %s)', ([run], 'm', 'pozor')).fetchone()[0], 1)
+        self.assertEqual(self.con.execute('select rq_sim_intervene(%s::uuid[], %s, %s)', ([run], 'neni', '')).fetchone()[0], 0)   # jen ruční události scénáře
+        self.assertEqual(len(self.call('rq_sim_runs_open', sid)['runs']), 1)
+        self.as_user(STUDENT)
+        u = self.call('rq_sim_updates', run)
+        self.assertEqual([x['verdict'] for x in u['reviews']], ['ok']); self.assertEqual(u['interventions'][0]['note'], 'pozor')
+        self.con.execute('select rq_sim_updates_ack(%s, %s::bigint[], %s::bigint[])', (run, [u['reviews'][0]['id']], [u['interventions'][0]['id']]))
+        u = self.call('rq_sim_updates', run); self.assertEqual((u['reviews'], u['interventions']), ([], []))
+        self.as_user(STUDENT); self.assertEqual(self.call('rq_sim_review_count'), 0)
+
     def test_simulations(self):
         self.as_user(ADMIN)
         adm = self.call('rq_sim_admin')

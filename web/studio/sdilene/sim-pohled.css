@@ -140,3 +140,19 @@
 .sim-key li{margin:2px 0;line-height:1.4}
 .sim-key li.ok{color:#23683a}.sim-key li.no{color:#b42318}
 .sim-key .bad{color:#b42318}
+.sim-wait{background:#fff6dd;border:1px solid #e9cf86;border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:14px}
+.sim-wait.hold{background:#fde8e6;border-color:#eab3ac}
+.sim-badge{display:inline-block;font-size:11.5px;font-weight:700;border-radius:20px;padding:2px 9px;background:#eef2f3;color:#4d6469;vertical-align:middle}
+.sim-badge.wait{background:#fff1cc;color:#7a5a00}.sim-badge.done{background:#e1f4ed;color:#1b785d}
+.sim-comment{background:#f6f8f8;border-radius:8px;padding:7px 10px;margin:8px 0 0}
+.sim-journal li.k-fb .k,.sim-log .k-fb{color:#7a5a00}
+.sim-journal li.k-verdict .k,.sim-journal li.k-teacher .k{color:#135f62}
+.sim-fbdlg .tone{font-size:13px;font-weight:800;letter-spacing:.5px;text-transform:uppercase}
+.sim-fbdlg .tone.ok{color:#23683a}.sim-fbdlg .tone.bad{color:#b42318}.sim-fbdlg .tone.info{color:#135f62}
+.sim-fbdlg ul{padding-left:18px}
+.sim-fblist li{margin:4px 0}
+.sim-fblist .ok{color:#23683a}.sim-fblist .bad{color:#b42318}
+.sim-teach{flex-basis:100%;background:#fff;border-radius:8px;padding:8px 10px;margin-top:4px;display:flex;flex-direction:column;gap:6px}
+.sim-teach-r{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sim-teach-r>span{font-weight:700;min-width:180px}
+.sim-teach .input,.sim-teach select{padding:5px 8px;border:1px solid #cfd8dc;border-radius:7px;font:inherit;font-size:12.5px;min-width:220px}

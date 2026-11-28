@@ -26,28 +26,30 @@
     return ({ name: 'Název', vyrobce: 'Výrobce', produkt: 'Druh produktu', drzitel: 'Držitel', vyrobek: 'Výrobek' })[id] || L.find(f => f.id === id)?.label || id;
   }
   const T = (def, st, s) => RQSim.text(def, st, s);
+  // zprávy scénáře + zprávy vzniklé za běhu (verdikty, poznámky vyučujícího)
+  const MS = (def, st) => (st && st.xmsg ? { ...(def.messages || {}), ...st.xmsg } : (def.messages || {}));
   const clock = (def, t) => RQSim.clock(def, t);
 
   // ---------- panely ----------
   function mailList(def, st, o, U) {
     const docsSep = U.panels.some(p => p.type === 'docs'), prep = new Set(def.prep_messages || []);
     let items = st.inbox.map((m, i) => ({ ...m, i })).filter(m => !(docsSep && prep.has(m.id))).reverse();
-    const kinds = [...new Set(items.map(m => def.messages[m.id]?.kind).filter(Boolean))];
-    if (o.kind) items = items.filter(m => def.messages[m.id]?.kind === o.kind);
-    const cur = o.open != null ? st.inbox[o.open] : null, msg = cur && def.messages[cur.id];
+    const kinds = [...new Set(items.map(m => MS(def, st)[m.id]?.kind).filter(Boolean))];
+    if (o.kind) items = items.filter(m => MS(def, st)[m.id]?.kind === o.kind);
+    const cur = o.open != null ? st.inbox[o.open] : null, msg = cur && MS(def, st)[cur.id];
     return `${kinds.length ? `<div class="sim-kinds"><button type="button" data-kind="" class="${o.kind ? '' : 'on'}">Vše</button>${kinds.map(k => `<button type="button" data-kind="${H(k)}" class="${o.kind === k ? 'on' : ''}">${H(k)}</button>`).join('')}</div>` : ''}
-      <div class="sim-mail"><section class="sim-inbox" aria-label="Pošta"><ul>${items.map(m => { const mm = def.messages[m.id] || {}; return `<li><button type="button" data-msg="${m.i}" class="${m.i === o.open ? 'on' : ''}${m.read ? '' : ' unread'}"><span class="from">${mm.kind ? `<i class="sim-kind">${H(mm.kind)}</i>` : ''}${H(T(def, st, mm.from || ''))}</span><span class="subj">${H(T(def, st, mm.subject || ''))}</span><span class="day">${H(clock(def, m.t))}</span></button></li>`; }).join('') || '<li class="muted" style="padding:8px">Zatím nic.</li>'}</ul></section>
+      <div class="sim-mail"><section class="sim-inbox" aria-label="Pošta"><ul>${items.map(m => { const mm = MS(def, st)[m.id] || {}; return `<li><button type="button" data-msg="${m.i}" class="${m.i === o.open ? 'on' : ''}${m.read ? '' : ' unread'}"><span class="from">${mm.kind ? `<i class="sim-kind">${H(mm.kind)}</i>` : ''}${H(T(def, st, mm.from || ''))}</span><span class="subj">${H(T(def, st, mm.subject || ''))}</span><span class="day">${H(clock(def, m.t))}</span></button></li>`; }).join('') || '<li class="muted" style="padding:8px">Zatím nic.</li>'}</ul></section>
       <section class="sim-msg" aria-label="Zpráva">${msg ? `<div class="sim-msg-h"><div class="from">${H(T(def, st, msg.from || ''))}</div><h2>${H(T(def, st, msg.subject || ''))}</h2><div class="muted">${H(clock(def, cur.t))}</div></div><div class="sim-body">${textHtml(T(def, st, msg.body))}</div>` : '<p class="muted">Vyberte zprávu.</p>'}</section></div>`;
   }
   function docs(def, st, o) {
-    const ids = (def.prep_messages || []).filter(id => def.messages[id]), cur = o.doc && ids.includes(o.doc) ? o.doc : ids[0], m = cur && def.messages[cur];
-    return `<div class="sim-mail"><section class="sim-inbox"><ul>${ids.map(id => `<li><button type="button" data-doc="${H(id)}" class="${id === cur ? 'on' : ''}"><span class="subj">${H(T(def, st, def.messages[id].subject || id))}</span><span class="from">${H(T(def, st, def.messages[id].from || ''))}</span></button></li>`).join('') || '<li class="muted" style="padding:8px">Žádné dokumenty.</li>'}</ul></section>
+    const ids = (def.prep_messages || []).filter(id => MS(def, st)[id]), cur = o.doc && ids.includes(o.doc) ? o.doc : ids[0], m = cur && MS(def, st)[cur];
+    return `<div class="sim-mail"><section class="sim-inbox"><ul>${ids.map(id => `<li><button type="button" data-doc="${H(id)}" class="${id === cur ? 'on' : ''}"><span class="subj">${H(T(def, st, MS(def, st)[id].subject || id))}</span><span class="from">${H(T(def, st, MS(def, st)[id].from || ''))}</span></button></li>`).join('') || '<li class="muted" style="padding:8px">Žádné dokumenty.</li>'}</ul></section>
       <section class="sim-msg">${m ? `<div class="sim-msg-h"><h2>${H(T(def, st, m.subject || ''))}</h2><div class="muted">${H(T(def, st, m.from || ''))}</div></div><div class="sim-body">${textHtml(T(def, st, m.body))}</div>` : ''}</section></div>`;
   }
-  const JK = { msg: 'Přijato', start: 'Zahájeno', act: 'Úkon', det: 'Určení', stage: 'Fáze', end: 'Konec', warn: 'Upozornění' };
-  const JF = [['', 'Vše'], ['msg', 'Přijaté'], ['act', 'Úkony'], ['det', 'Určení'], ['stage', 'Fáze']];
+  const JK = { msg: 'Přijato', start: 'Zahájeno', act: 'Úkon', det: 'Určení', stage: 'Fáze', end: 'Konec', warn: 'Upozornění', fb: 'Zpětná vazba', review: 'K posouzení', verdict: 'Posouzeno', teacher: 'Vyučující' };
+  const JF = [['', 'Vše'], ['msg', 'Přijaté'], ['act', 'Úkony'], ['det', 'Určení'], ['review', 'Posouzení'], ['stage', 'Fáze']];
   function journal(def, st, o) {
-    const f = o.jf || '', L = st.log.map((l, i) => ({ ...l, i })).filter(l => !f || l.kind === f || (f === 'act' && l.kind === 'start')).reverse();
+    const f = o.jf || '', L = st.log.map((l, i) => ({ ...l, i })).filter(l => !f || l.kind === f || (f === 'act' && l.kind === 'start') || (f === 'review' && ['verdict', 'fb', 'teacher'].includes(l.kind))).reverse();
     const msgIdx = ref => { for (let i = st.inbox.length - 1; i >= 0; i--) if (st.inbox[i].id === ref) return i; return null; };
     return `<div class="sim-kinds">${JF.map(([k, l]) => `<button type="button" data-jf="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <ol class="sim-journal">${L.map(l => { const mi = l.kind === 'msg' && l.ref ? msgIdx(l.ref) : null;
@@ -60,14 +62,17 @@
         const val = f.type === 'checks' ? (v || []).map(id => ops.find(o => o.id === id)?.label || id).join('; ') : f.type === 'select' ? (ops.find(o => o.id === v)?.label || v) : v;
         return `<dt>${H(T(def, st, f.label))}</dt><dd>${H(val || '—')}</dd>`; }).join('')
         : a.pick ? `<dt>Zadáno</dt><dd>${H((def.world?.subjects || []).find(s => s.id === x.payload?.pick)?.name || x.payload?.pick)}</dd>` : '';
-      return `<div class="sim-card2 sim-sent"><h3>${H(T(def, st, a.form?.title || a.label))}</h3><div class="muted">${H(clock(def, x.t))}</div><dl>${rows}</dl></div>`; }).join('') || '<p class="muted">Zatím jste nic neodeslali.</p>';
+      const rv = a.review ? Object.values(st.reviews || {}).filter(r => r.action === a.id && r.t >= x.t - 1e-9).sort((p, q) => p.t - q.t)[0] : null;
+      const vd = rv && rv.status === 'done' ? (a.review.verdicts || []).find(v => v.id === rv.verdict) : null;
+      const badge = !a.review ? '' : !rv ? '<span class="sim-badge">bude odesláno k posouzení</span>' : rv.status === 'wait' ? '<span class="sim-badge wait">čeká na posouzení</span>' : `<span class="sim-badge done">${H(vd ? vd.label : rv.verdict)}</span>`;
+      return `<div class="sim-card2 sim-sent"><h3>${H(T(def, st, a.form?.title || a.label))} ${badge}</h3><div class="muted">${H(clock(def, x.t))}</div><dl>${rows}</dl>${rv && rv.comment ? `<p class="sim-comment"><b>Komentář:</b> ${H(rv.comment)}</p>` : ''}</div>`; }).join('') || '<p class="muted">Zatím jste nic neodeslali.</p>';
   }
   function dashboard(def, st, U, o) {
     const prep = new Set(U.panels.some(p => p.type === 'docs') ? def.prep_messages || [] : []);
     const unread = st.inbox.map((m, i) => ({ ...m, i })).filter(m => !m.read && !prep.has(m.id)).reverse();
     const stage = (def.stages || []).find(x => x.id === st.stage);
     return `<div class="sim-dash">
-      <div class="sim-card2"><h3>Nové události</h3><div class="big">${unread.length}</div><ul>${unread.slice(0, 4).map(m => `<li><a href="#" data-msg="${m.i}" data-tomail>${H(T(def, st, def.messages[m.id]?.subject || ''))}</a></li>`).join('')}</ul></div>
+      <div class="sim-card2"><h3>Nové události</h3><div class="big">${unread.length}</div><ul>${unread.slice(0, 4).map(m => `<li><a href="#" data-msg="${m.i}" data-tomail>${H(T(def, st, MS(def, st)[m.id]?.subject || ''))}</a></li>`).join('')}</ul></div>
       ${(def.cases || []).length ? `<div class="sim-card2"><h3>Otevřené případy</h3><div class="big">${def.cases.filter(c => RQSim.caseOpen(def, st, c)).length}</div><ul>${def.cases.filter(c => RQSim.caseOpen(def, st, c)).map(c => `<li>${H(T(def, st, c.title || c.id))}</li>`).join('')}</ul></div>` : ''}
       <div class="sim-card2"><h3>Probíhá</h3><div class="big">${st.pending.length}</div><ul>${st.pending.map(p => `<li>${H(T(def, st, p.text))} <span class="muted">– hotovo za ${dur(Math.max(0, p.due - st.t))}</span></li>`).join('')}</ul></div>
       ${stage ? `<div class="sim-card2"><h3>Fáze</h3><b>${H(stage.label || stage.id)}</b>${stage.text ? `<p class="muted">${H(T(def, st, stage.text))}</p>` : ''}</div>` : ''}
@@ -88,7 +93,7 @@
     if (!open.length) return '<p class="muted">Zatím žádný případ.</p>';
     return open.map(c => { const ms = st.inbox.map((m, i) => ({ ...m, i })).filter(m => (c.messages || []).includes(m.id));
       return `<div class="sim-card2"><h3>${H(T(def, st, c.title || c.id))}</h3>${c.summary ? `<p>${H(T(def, st, c.summary))}</p>` : ''}
-        ${ms.length ? `<h4 class="sim-h4">Související zprávy</h4><ul class="sim-links">${ms.map(m => `<li><a href="#" data-msg="${m.i}" data-tomail>${H(T(def, st, def.messages[m.id]?.subject || m.id))}</a> <span class="muted">· ${H(clock(def, m.t))}</span></li>`).join('')}</ul>` : ''}
+        ${ms.length ? `<h4 class="sim-h4">Související zprávy</h4><ul class="sim-links">${ms.map(m => `<li><a href="#" data-msg="${m.i}" data-tomail>${H(T(def, st, MS(def, st)[m.id]?.subject || m.id))}</a> <span class="muted">· ${H(clock(def, m.t))}</span></li>`).join('')}</ul>` : ''}
         ${(c.fields || []).length ? `<h4 class="sim-h4">Vaše posouzení</h4><table class="sim-tbl">${c.fields.map(f => { const k = `case:${c.id}.${f.id}`; return `<tr class="det"><th>${H(T(def, st, f.label || f.id))}<small>určíte vy</small></th><td>${detInput(def, st, k, RQSim.fieldDef(def, 'case:' + c.id, f.id))}</td></tr>`; }).join('')}</table>` : ''}</div>`; }).join('');
   }
   // ---------- produkty a dodávky (databáze výrobce) ----------
@@ -205,6 +210,12 @@
 
   // ---------- celá stránka průchodu ----------
   // o: { title, status, moduleLabel, area, open, view, kind, jf, doc, debug (HTML ladicí lišty), preview }
+  function waitBanner(def, st) {
+    const W = RQSim.waiting ? RQSim.waiting(st) : []; if (!W.length) return '';
+    const hold = W.some(r => r.hold);
+    return `<div class="sim-wait${hold ? ' hold' : ''}"><b>Čeká na posouzení vyučujícím:</b> ${W.map(r => H(T(def, st, (def.actions || []).find(a => a.id === r.action)?.label || r.action))).join(', ')}.
+      ${hold ? ' Čas stojí a další úkony počkají, než se vyučující vyjádří.' : ' Čas běží dál – můžete pokračovat.'}</div>`;
+  }
   function page(def, st, o = {}) {
     const U = ui(def, o.area), views = U.panels.filter(p => VIEW_TYPES.includes(p.type)), vi = Math.min(o.view || 0, Math.max(0, views.length - 1)), cv = views[vi] || {};
     const prep = st.phase === 'prep', stage = (def.stages || []).find(x => x.id === st.stage);
@@ -218,9 +229,9 @@
     let main;
     if (views.length) main = `<div class="sim-grid2"><section class="sim-main"><div class="sim-tabs" role="tablist">${views.map((v, k) => `<button type="button" role="tab" data-view="${k}" class="${k === vi ? 'on' : ''}">${H(v.label || PANEL[v.type] || v.type)}${v.type === 'mail' && st.inbox.some(m => !m.read && !(U.panels.some(p => p.type === 'docs') && (def.prep_messages || []).includes(m.id))) ? ' <i class="dot"></i>' : ''}</button>`).join('')}</div>
       ${panel(def, st, cv, U, o)}</section>${acts}</div>`;
-    else { const inbox = st.inbox.map((m, i) => ({ ...m, i })).reverse(), cur = o.open != null ? st.inbox[o.open] : null, msg = cur && def.messages[cur.id];
+    else { const inbox = st.inbox.map((m, i) => ({ ...m, i })).reverse(), cur = o.open != null ? st.inbox[o.open] : null, msg = cur && MS(def, st)[cur.id];
       main = `<div class="sim-grid">
-      <section class="sim-inbox" aria-label="Pošta"><h2>Pošta a podklady</h2><ul>${inbox.map(m => { const mm = def.messages[m.id] || {}; return `<li><button type="button" data-msg="${m.i}" class="${m.i === o.open ? 'on' : ''}${m.read ? '' : ' unread'}"><span class="from">${H(T(def, st, mm.from || ''))}</span><span class="subj">${H(T(def, st, mm.subject || ''))}</span><span class="day">${H(clock(def, m.t))}</span></button></li>`; }).join('')}</ul></section>
+      <section class="sim-inbox" aria-label="Pošta"><h2>Pošta a podklady</h2><ul>${inbox.map(m => { const mm = MS(def, st)[m.id] || {}; return `<li><button type="button" data-msg="${m.i}" class="${m.i === o.open ? 'on' : ''}${m.read ? '' : ' unread'}"><span class="from">${H(T(def, st, mm.from || ''))}</span><span class="subj">${H(T(def, st, mm.subject || ''))}</span><span class="day">${H(clock(def, m.t))}</span></button></li>`; }).join('')}</ul></section>
       <section class="sim-msg" aria-label="Zpráva">${msg ? `<div class="sim-msg-h"><div class="from">${H(T(def, st, msg.from || ''))}</div><h2>${H(T(def, st, msg.subject || ''))}</h2><div class="muted">${H(clock(def, cur.t))}</div></div><div class="sim-body">${textHtml(T(def, st, msg.body))}</div>` : '<p class="muted">Žádná zpráva.</p>'}</section>
       ${acts}</div>`; }
     return `<div class="sim-play">
@@ -231,6 +242,7 @@
     ${(def.indicators || []).some(i => i.visible !== false) ? `<div class="sim-ind">${(def.indicators || []).filter(i => i.visible !== false).map(i => `<span><small>${H(i.label || i.var)}</small><b>${Number(st.vars[i.var] ?? i.start ?? 0).toLocaleString('cs-CZ')}${i.unit ? ' ' + H(i.unit) : ''}</b></span>`).join('')}</div>` : ''}
     ${prep ? `<div class="sim-prep"><div><b>Seznamte se s podklady.</b> Hodiny zatím stojí. Krize začne za <b id="simPrepLeft">${mmss(st.prep_ms)}</b>.</div>${o.preview ? '' : '<button type="button" class="btn acc" id="simBegin">Jsem připraven(a), začít</button>'}</div>` : ''}
     ${o.debug || ''}
+    ${waitBanner(def, st)}
     ${main}
     <details class="sim-log"><summary>Průběh (${st.log.length})</summary><ol>${st.log.map(l => `<li class="k-${l.kind}"><span>${H(clock(def, l.t))}</span> ${H(T(def, st, l.text))}</li>`).join('')}</ol></details></div>`;
   }

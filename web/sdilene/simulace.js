@@ -62,6 +62,11 @@
     if (c.revealed) return st.revealed?.[c.revealed.role + '.' + c.revealed.field] != null;
     if (c.picked) { const a = (CTX.def?.actions || []).find(x => x.id === c.picked.action), v = a ? st.vars[a.pick?.var || a.id] : undefined;
       if (v == null) return c.picked.ok === 'none'; if (c.picked.ok === 'none') return false; const ok = pickOk(st, a.pick, v); return c.picked.ok === false ? !ok : ok; }
+    if (c.reviewed) { const L = Object.values(st.reviews || {}).filter(r => r.action === c.reviewed.action);
+      if (c.reviewed.status === 'wait') return L.some(r => r.status === 'wait'); if (c.reviewed.status === 'none') return !L.length;
+      return L.some(r => r.status === 'done' && (!c.reviewed.verdict || r.verdict === c.reviewed.verdict)); }
+    if (c.text) { const v = String(st.vars[c.text.field] ?? '').toLowerCase(), has = k => v.includes(String(k).toLowerCase().trim());
+      return (!(c.text.any || []).length || c.text.any.some(has)) && (c.text.all || []).every(has) && !(c.text.none || []).some(has) && (c.text.min_len == null || v.trim().length >= c.text.min_len); }
     if (c.var) return cmp(st.vars[c.var], c);
     return true;
   }
@@ -225,11 +230,17 @@
       msgRef(w, a.messages);
       if (a.choice && !(a.choice.options || []).length) err.push(`${w}: volba nemá možnosti.`);
       (a.form?.fields || []).forEach(f => { if (!f.id) err.push(`${w}: pole formuláře bez id.`); });
+      (a.feedback || []).forEach((f, k) => { if (!f.text && !f.set && !f.add && !(f.messages || []).length && !f.goto && !f.end) err.push(`${w}: zpětná vazba #${k + 1} nemá text ani důsledek.`); msgRef(w + ' (zpětná vazba)', f.messages); });
+      if (a.review) { const V = a.review.verdicts || [], vi = new Set();
+        if (!V.length) err.push(`${w}: posouzení vyučujícím nemá žádné verdikty.`);
+        V.forEach((v, k) => { if (!v.id) err.push(`${w}: verdikt #${k + 1} nemá id.`); else if (vi.has(v.id)) err.push(`${w}: verdikt „${v.id}“ se opakuje.`); else vi.add(v.id); if (!v.label) err.push(`${w}: verdikt ${v.id || '#' + (k + 1)} nemá popisek.`); msgRef(w + ' (verdikt)', v.messages); });
+        if (a.review.timeout_days > 0 && !vi.has(a.review.timeout_verdict)) err.push(`${w}: u lhůty pro posouzení chybí verdikt, který platí, když vyučující nerozhodne.`);
+        if (a.review.hold && a.review.timeout_days > 0) err.push(`${w}: když čas při posuzování stojí, nemůže běžet lhůta pro vyučujícího – vyberte jedno.`); }
     });
     (def.events || []).forEach((e, i) => {
       const w = `Událost ${e.id || '#' + (i + 1)}`;
       if (!e.id) err.push(`Událost #${i + 1} nemá id.`);
-      if (!e.when && e.at_day == null && !e.window_days && !e.after) err.push(`${w}: chybí spouštěč (when, at_day, window_days nebo after).`);
+      if (!e.manual && !e.when && e.at_day == null && !e.window_days && !e.after) err.push(`${w}: chybí spouštěč (when, at_day, window_days nebo after).`);
       if (e.window_days && !(e.window_days.length === 2 && e.window_days[0] <= e.window_days[1])) err.push(`${w}: window_days musí být [od, do].`);
       if (e.after && !(e.after.action || e.after.event || e.after.flag)) err.push(`${w}: after potřebuje action, event nebo flag.`);
       if (e.after?.action && !ids.has(e.after.action)) err.push(`${w}: after odkazuje na neznámou akci „${e.after.action}“.`);
@@ -293,6 +304,8 @@
   }
 
   // ---------- pomocné ----------
+  // zpráva bez definice ve scénáři (verdikt vyučujícího, poznámka k ručnímu zásahu): uloží se do st.xmsg
+  function note(st, id, m) { (st.xmsg = st.xmsg || {})[id] = m; st.inbox.push({ id, t: st.t, read: false }); st.log.push({ t: st.t, kind: 'msg', ref: id, text: (m.from ? m.from + ': ' : '') + m.subject }); }
   function deliver(def, st, ids) { (ids || []).forEach(id => { const m = def.messages?.[id]; if (m) { st.inbox.push({ id, t: st.t, read: false }); st.log.push({ t: st.t, kind: 'msg', ref: id, text: (m.from ? m.from + ': ' : '') + m.subject }); } }); }
   function setVars(st, set) { Object.entries(set || {}).forEach(([k, v]) => { if (v && !st.vars[k]) st.vars['t:' + k] = st.t; st.vars[k] = v; }); }
   // změna číselných ukazatelů: {rozpocet: -50000, pacienti: 3}
@@ -302,13 +315,39 @@
     if (b.wset) Object.entries(b.wset).forEach(([k, v]) => { (st.wset = st.wset || {})[k] = v; });
     if (b.goto && b.goto !== st.stage) { st.stage = b.goto; const sg = (def.stages || []).find(x => x.id === b.goto); st.log.push({ t: st.t, kind: 'stage', text: 'Fáze: ' + (sg?.label || b.goto) }); }
     deliver(def, st, b.messages);
+    if (b.end && !st.ended) { st.ended = true; st.phase = 'end'; st.log.push({ t: st.t, kind: 'end', text: b.end_text || 'Simulace skončila.' }); }
   }
+  // zpětná vazba hned po akci: první položka a.feedback, jejíž podmínka platí (sankce = efekty)
+  function feedback(def, st, a) {
+    const f = (a.feedback || []).find(x => test(x.when, st)); if (!f) return;
+    (st.fb = st.fb || []).push({ t: st.t, action: a.id, tone: f.tone || 'info', text: f.text || '', show: def.feedback_mode !== 'end' });
+    if (def.feedback_mode !== 'end' && f.text) st.log.push({ t: st.t, kind: 'fb', tone: f.tone || 'info', text: f.text });
+    effects(def, st, f);
+  }
+  // odeslání k posouzení vyučujícím (a.review): čeká na verdikt; hold = čas stojí a úkony jsou zamčené
+  function submitReview(def, st, a, payload) {
+    const r = a.review, key = a.id + '@' + Math.round(st.t * 100);
+    (st.reviews = st.reviews || {})[key] = { action: a.id, t: st.t, status: 'wait', payload: payload || null, hold: !!r.hold, due: !r.hold && r.timeout_days > 0 ? st.t + r.timeout_days * H : null };
+    st.log.push({ t: st.t, kind: 'review', text: 'Odesláno k posouzení: ' + (r.prompt || a.label) });
+  }
+  function verdictApply(def, st, key, vid, comment, by) {
+    const r = st.reviews?.[key]; if (!r || r.status !== 'wait') return false;
+    const a = (def.actions || []).find(x => x.id === r.action), v = (a?.review?.verdicts || []).find(x => x.id === vid); if (!v) return false;
+    Object.assign(r, { status: 'done', verdict: v.id, comment: comment || '', by: by || 'teacher', at: st.t });
+    st.log.push({ t: st.t, kind: 'verdict', text: `Posouzeno (${by === 'time' ? 'bez vyjádření včas' : 'vyučující'}): ${a.label} – ${v.label}` });
+    const body = [v.text || '', comment ? 'Komentář: ' + comment : ''].filter(Boolean).join('\n\n');
+    if (body || v.label) note(st, '_v:' + key, { from: a.review.from || 'Vyučující', kind: 'Posouzení', subject: `${a.label}: ${v.label}`, body });
+    if (v.retry) delete st.done[r.action];          // vráceno k přepracování → úkon jde provést znovu
+    effects(def, st, v);
+    return true;
+  }
+  const holding = st => Object.values(st.reviews || {}).some(r => r.status === 'wait' && r.hold);
   const inStage = (x, st) => !x.stages?.length || x.stages.includes(st.stage);
   const live = def => (def.time?.mode || 'step') === 'live';
   // naplánuje události s pevným časem / oknem (při startu) a „after“ (jakmile nastane kotva)
   function schedule(def, st) {
     for (const e of def.events || []) {
-      if (st.sched[e.id] != null || st.fired[e.id] != null) continue;
+      if (e.manual || st.sched[e.id] != null || st.fired[e.id] != null) continue;
       if (e.probability != null && rnd(st, 'p:' + e.id) >= e.probability) { st.sched[e.id] = -1; continue; }   // v tomto průchodu nenastane
       let at = null;
       if (e.at_day != null) at = e.at_day * H;
@@ -334,10 +373,12 @@
     while (again && !st.ended && guard++ < 200) {
       again = false;
       for (const p of st.pending.filter(p => p.due <= st.t + 1e-9)) { st.pending = st.pending.filter(x => x !== p); complete(def, st, p); again = true; if (st.ended) return; }
+      for (const [k, r] of Object.entries(st.reviews || {})) if (r.status === 'wait' && r.due != null && r.due <= st.t + 1e-9) {
+        const a = (def.actions || []).find(x => x.id === r.action); if (verdictApply(def, st, k, a?.review?.timeout_verdict, '', 'time')) again = true; else r.due = null; if (st.ended) return; }
       schedule(def, st);
       if (def.end_when && st.phase === 'run' && test(def.end_when, st)) { st.ended = true; st.phase = 'end'; st.log.push({ t: st.t, kind: 'end', text: def.end_text || 'Simulace skončila.' }); return; }
       for (const e of def.events || []) {
-        if (st.fired[e.id] != null || !inStage(e, st)) continue;
+        if (e.manual || st.fired[e.id] != null || !inStage(e, st)) continue;
         const s = st.sched[e.id];
         if (s === -1) continue;
         if (s != null) {
@@ -349,13 +390,15 @@
       }
     }
   }
-  function complete(def, st, p) {
+  function complete(def, st, p) { CTX.st = st;
     if (p.id.startsWith('req:')) { (st.revealed = st.revealed || {})[p.id.slice(4)] = st.t; st.log.push({ t: st.t, kind: 'act', text: (p.async ? 'Dokončeno: ' : '') + p.text }); return; }
     const a = (def.actions || []).find(x => x.id === p.id); if (!a) return;
     if (a.choice) { const o = a.choice.options.find(x => x.id === p.payload?.choice); if (o) effects(def, st, o); }
     if (!a.repeat || st.done[a.id] == null) st.done[a.id] = st.t;
     st.log.push({ t: st.t, kind: 'act', text: (p.async ? 'Dokončeno: ' : '') + p.text });
     effects(def, st, a);
+    if (!st.ended) feedback(def, st, a);
+    if (a.review && !st.ended) submitReview(def, st, a, p.payload);
     if (a.end || (a.choice && a.choice.options.find(x => x.id === p.payload?.choice)?.end)) { st.ended = true; st.phase = 'end'; st.log.push({ t: st.t, kind: 'end', text: 'Případ uzavřen.' }); }
   }
 
@@ -378,12 +421,12 @@
   }
   // posune simulovaný čas o dt hodin (běžící hodiny, ladění)
   function advance(def, st0, dt) { CTX.def = def;
-    const st = clone(st0); if (st.ended || st.phase !== 'run') return st;
+    const st = clone(st0); if (st.ended || st.phase !== 'run' || holding(st)) return st;
     const end = st.t + dt;
     const max = def.max_day != null ? def.max_day * H : Infinity;
     while (st.t < end - 1e-9 && !st.ended) {
       const next = Math.min(end, Math.floor(st.t + 1e-9) + 1, max);     // po hodinách
-      st.t = next; settle(def, st);
+      st.t = next; settle(def, st); if (holding(st)) break;
       if (st.t >= max && !st.ended) { st.ended = true; st.phase = 'end'; st.log.push({ t: st.t, kind: 'end', text: 'Čas simulace vypršel.' }); }
     }
     return st;
@@ -391,7 +434,7 @@
   function actions(def, st) { CTX.def = def; CTX.st = st;
     return (def.actions || []).filter(a => inStage(a, st)).filter(a => a.repeat || (st.done[a.id] == null && !st.pending.some(p => p.id === a.id)))
       .filter(a => !(live(def) && a.id === (def.time?.wait_action || 'a_wait')))
-      .map(a => ({ a, ok: !st.ended && st.phase === 'run' && test(a.when, st), need: st.phase === 'prep' ? 'Nejdřív se seznamte s podklady.' : (a.need || '') }));
+      .map(a => ({ a, ok: !st.ended && st.phase === 'run' && !holding(st) && test(a.when, st), need: st.phase === 'prep' ? 'Nejdřív se seznamte s podklady.' : holding(st) ? 'Čekáte na vyjádření vyučujícího.' : (a.need || '') }));
   }
   // Provede akci; payload = {choice:id} nebo {form:{pole:hodnota}}. V běžícím čase akce s délkou běží souběžně.
   function act(def, st0, id, payload) { CTX.def = def;
@@ -399,6 +442,7 @@
     const a = (def.actions || []).find(x => x.id === id); if (!a) throw new Error('Neznámá akce ' + id);
     let st = clone(st0); if (st.ended) return st;
     if (st.phase !== 'run') throw new Error('Simulace ještě nezačala.');
+    if (holding(st)) throw new Error('Čekáte na vyjádření vyučujícího.');
     if (!inStage(a, st) || !test(a.when, st) || (!a.repeat && (st.done[a.id] != null || st.pending.some(p => p.id === a.id)))) throw new Error('Akce teď není dostupná.');
     let text = a.label;
     if (a.choice) {
@@ -433,6 +477,16 @@
     if (st.ended) return st;
     complete(def, st, { id: 'req:' + k, text: lab }); settle(def, st); return st;
   }
+  // verdikt vyučujícího k odeslané položce (klíč z st.reviews)
+  function verdict(def, st0, key, vid, comment) { CTX.def = def; const st = clone(st0); CTX.st = st;
+    if (!verdictApply(def, st, key, vid, comment, 'teacher')) return st; settle(def, st); return st; }
+  // ruční událost (pošle vyučující); note = volitelná poznámka studentovi
+  function manual(def, st0, eid, msg) { CTX.def = def; const st = clone(st0); CTX.st = st; if (st.ended) return st;
+    const e = (def.events || []).find(x => x.id === eid && x.manual); if (!e) return st;
+    st.log.push({ t: st.t, kind: 'teacher', text: 'Zásah vyučujícího: ' + (e.label || e.id) });
+    if (msg) note(st, '_m:' + eid + '@' + Math.round(st.t * 100), { from: 'Vyučující', kind: 'Vyučující', subject: 'Zpráva od vyučujícího', body: msg });
+    fire(def, st, e); settle(def, st); return st; }
+  const waiting = st => Object.entries(st.reviews || {}).filter(([, r]) => r.status === 'wait').map(([key, r]) => ({ key, ...r }));
   function evaluate(def, st) { CTX.def = def; CTX.st = st;
     const items = (def.rules || []).filter(r => test(r.only_if, st)).map(r => ({ rule: r, ok: test(r.ok, st) }));
     const w = x => x.rule.weight == null ? 1 : Number(x.rule.weight) || 0, tot = items.reduce((a, x) => a + w(x), 0);
@@ -505,6 +559,8 @@
         Object.entries(st.cast || {}).forEach(([k, v]) => { (res.roles[k] = res.roles[k] || {})[v ?? '—'] = (res.roles[k][v ?? '—'] || 0) + 1; });
         const seenSt = new Set([st.stage]);
         for (let step = 0; step < 300 && !st.ended && st.t < maxT; step++) {
+          const wr = waiting(st); if (wr.length) { const r0 = wr[0], V = (def.actions || []).find(x => x.id === r0.action)?.review?.verdicts || [];
+            if (V.length) { st = verdict(def, st, r0.key, V[Math.floor(R() * V.length)].id, ''); (res.verdicts = res.verdicts || {})[r0.action + ' → ' + st.reviews[r0.key].verdict] = ((res.verdicts || {})[r0.action + ' → ' + st.reviews[r0.key].verdict] || 0) + 1; continue; } }
           const av = actions(def, st).filter(x => x.ok && !(x.a.repeat && x.a.days > 0 && !x.a.choice && !x.a.form));
           const endA = av.filter(x => x.a.end), other = av.filter(x => !x.a.end);
           if (!av.length || R() < 0.35 || (!other.length && R() < 0.85)) { st = advance(def, st, live(def) ? 6 : 24); seenSt.add(st.stage); continue; }
@@ -536,7 +592,7 @@
     return res;
   }
   const ctxWrap = fn => (def, ...a) => { CTX.def = def; return fn(...a); };
-  root.RQSim = { test: (c, st, def) => { if (def) CTX.def = def; CTX.st = st; return test(c, st); }, determine, spisFields, caseOpen: (def, st, c) => { CTX.def = def; CTX.st = st; return caseOpen(def, st, c); }, fieldDef: (def, r, f) => { CTX.def = def; return fieldDef(def, r, f); }, pickCandidates, pickOk: (def, st, pick, id) => { CTX.def = def; CTX.st = st; return pickOk(st, pick, id); }, detOk: (def, st, r, f, v) => { CTX.def = def; CTX.st = st; return detOk(r, f, v); }, validate, warnings, simulate, start, begin, advance, actions, act, evaluate, clock, today, upgrade, live: def => live(def), H,
+  root.RQSim = { test: (c, st, def) => { if (def) CTX.def = def; CTX.st = st; return test(c, st); }, determine, spisFields, caseOpen: (def, st, c) => { CTX.def = def; CTX.st = st; return caseOpen(def, st, c); }, fieldDef: (def, r, f) => { CTX.def = def; return fieldDef(def, r, f); }, pickCandidates, pickOk: (def, st, pick, id) => { CTX.def = def; CTX.st = st; return pickOk(st, pick, id); }, detOk: (def, st, r, f, v) => { CTX.def = def; CTX.st = st; return detOk(r, f, v); }, validate, warnings, simulate, start, begin, advance, actions, act, evaluate, verdict, manual, waiting, holding: st => holding(st), clock, today, upgrade, live: def => live(def), H,
     text: (def, st, s) => { CTX.def = def; return text(def, st, s); }, attr: (def, st, role, field) => { CTX.def = def; return attr(st, role, field); },
     merged: (world, kind, id) => merged(world, kind, id), candidates: ctxWrap((st, r) => candidates(CTX.def, st, r)), cast: ctxWrap(st => { castRoles(CTX.def, st); return st.cast; }) };
 })(typeof window !== 'undefined' ? window : globalThis);

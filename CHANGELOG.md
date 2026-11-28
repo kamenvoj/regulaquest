@@ -1,5 +1,23 @@
 # Změny
 
+## 0.47.0 – 2026-11-28 · Zpětná vazba, posuzování vyučujícím, ruční zásahy
+- **Zpětná vazba hned po akci:** u akce seznam „když platí → text a důsledky“ (první platná položka); vyznění
+  správně / chyba / kritická chyba / informace; důsledky i jako sankce (ukazatel, zpráva, příznak, fáze, konec).
+  Student ji vidí v okně „Zpětná vazba“, nebo (volba scénáře) až v rozboru. Rozbor ji shrnuje u jednotlivých kroků.
+- Nová podmínka **Text odpovědi** (volný text formuláře obsahuje některé / všechna / žádné slovo, minimální délka).
+- **Odeslat k posouzení vyučujícím:** u akce verdikty (každý s vlastní zprávou a důsledky, „vráceno k přepracování“
+  zpřístupní akci znovu), čas při čekání běží (s náhradním verdiktem po X dnech simulace) nebo stojí (úkony zamčené).
+  Podmínka **Posouzení vyučujícím** (posouzeno / verdikt / čeká / neodesláno). V Odeslaných stav posouzení a komentář.
+- **Ruční události:** spouštěč „Ručně – pošle vyučující“; vyučující je pošle jednomu, vybraným, náhodným nebo všem
+  otevřeným průchodům, s volitelnou poznámkou studentovi.
+- Studio: nová stránka **Posuzování a zásahy** (fronta k posouzení s přihlašovacími jmény – jen správci, posouzené
+  za 14 dní, ruční zásahy), odznak s počtem čekajících a upozornění na nové položky. Studentský průchod si verdikty
+  a zásahy převezme do 15 s (nebo při dalším otevření).
+- Zkušební průchod ve Studiu: autor hraje i vyučujícího (verdikty s komentářem, ruční události v liště).
+- Ukázkový scénář správy ZP: zpětná vazba k rozhodnutí o tlakoměru, zpráva řediteli k posouzení, ruční událost
+  „Neohlášená kontrola SÚKL“.
+- Migrace 35_simulace_posuzovani.sql.
+
 ## 0.46.0 – 2026-11-28 · Vyzkoušet scénář přímo ve Studiu
 - Editor scénáře: nová záložka **▶ Vyzkoušet** – celý průchod přesně tak, jak ho uvidí student, včetně
   **neuložených** změn; nic se neukládá a nepočítá do výsledků. Tlačítko „▶ Vyzkoušet“ i v seznamu scénářů.

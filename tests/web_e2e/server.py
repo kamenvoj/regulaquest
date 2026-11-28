@@ -17,6 +17,15 @@ def run(uid, fn):
         except psycopg.Error as e:
             con.rollback(); return 400, {'message': e.diag.message_primary or str(e)}
 
+ARR = {}
+def array_args(name):
+    if name not in ARR:
+        with psycopg.connect(DSN) as con:
+            rows = con.execute("""select a.n, t.typcategory from pg_proc p, unnest(p.proargnames, p.proargtypes::oid[]) with ordinality a(n, t0, i)
+                                  join pg_type t on t.oid = a.t0 where p.proname = %s and p.pronamespace = 'public'::regnamespace""", (name,)).fetchall()
+        ARR[name] = {n for n, cat in rows if cat == 'A'}
+    return ARR[name]
+
 class H(SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
@@ -26,7 +35,8 @@ class H(SimpleHTTPRequestHandler):
             code, out = (200, {'id': USERS[body['email']]}) if body.get('email') in USERS and body.get('password') == 'Heslo12345AB' else (400, {'message': 'Invalid login credentials'})
         elif self.path.startswith('/rpc/'):
             name = self.path[5:]; assert IDENT.match(name)
-            args = {k: (json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in body.items() if v is not None}
+            arr = array_args(name)   # parametry typu pole (uuid[], bigint[]…) dostanou pole jako PostgREST, ostatní JSON
+            args = {k: (v if k in arr and isinstance(v, list) else json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in body.items() if v is not None}
             sql = f'select public.{name}(' + ','.join(f'{k} => %({k})s' for k in args) + ')'
             code, out = run(uid, lambda c: c.execute(sql, args).fetchone()[0])
         elif self.path == '/select':

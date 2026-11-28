@@ -17,6 +17,9 @@
     return `<div class="sim-page sim-result"><div class="eyebrow">Simulace · rozbor${o.sandbox ? ' · zkušební průchod' : ''}</div><h1>${H(o.title || def.title || '')}</h1>
       <div class="sim-score ${cls}"><strong>${ev.pct} %</strong><div><b>${H(ev.outcome ? ev.outcome.label : '')}</b><p>${H(ev.outcome ? ev.outcome.text : '')}</p></div></div>
       <h2>Co se povedlo a co ne</h2><ul class="sim-rules">${ev.items.map(x => `<li class="${x.ok ? 'ok' : 'no'}"><span class="mk" aria-hidden="true">${x.ok ? '✓' : '✗'}</span><div><b>${H(T(x.rule.label))}</b><p>${H(T(x.ok ? x.rule.good : x.rule.bad))}</p>${(x.rule.refs || []).length ? `<div class="refs">Předpisy: ${x.rule.refs.map(ref).join(' · ')}</div>` : ''}</div></li>`).join('')}</ul>
+      ${(st.fb || []).length ? `<h2>Zpětná vazba k jednotlivým krokům</h2><ul class="sim-fblist">${st.fb.map(f => `<li class="${H(f.tone)}"><b>${H(T((def.actions || []).find(a => a.id === f.action)?.label || f.action))}</b> (${H(RQSim.clock(def, f.t))}): ${H(T(f.text))}</li>`).join('')}</ul>` : ''}
+      ${Object.values(st.reviews || {}).length ? `<h2>Posouzení vyučujícím</h2><ul class="sim-fblist">${Object.values(st.reviews).map(r => { const a = (def.actions || []).find(x => x.id === r.action), v = (a?.review?.verdicts || []).find(x => x.id === r.verdict);
+        return `<li><b>${H(T(a?.label || r.action))}</b>: ${r.status === 'wait' ? 'nebylo posouzeno' : H(v ? v.label : r.verdict) + (r.by === 'time' ? ' (vyučující nerozhodl včas)' : '')}${r.comment ? ` – <i>${H(r.comment)}</i>` : ''}</li>`; }).join('')}</ul>` : ''}
       <h2>Průběh</h2><ol class="sim-timeline">${st.log.map(l => `<li class="k-${l.kind}"><span>${H(RQSim.clock(def, l.t))}</span> ${H(T(l.text))}</li>`).join('')}</ol>
       ${o.actions || ''}</div>`;
   }
@@ -40,7 +43,7 @@
   /* o: { def, area, title, status, moduleLabel, st, tools (ladicí lišta), sandbox (klíč, volba obsazení, rozbor na místě),
           save(st, result) → Promise, finish(st, ev), toast(msg, err), ref(ref) → html, back (html odkazu zpět), restartConfirm } */
   function mount(box, o) {
-    const P = { st: o.st || null, vo: { view: 0, open: null, kind: '', jf: '', doc: null }, timer: null, last: 0, savedAt: 0, speed: 1, dbg: false, key: !!o.sandbox, busy: false, alive: true, seed: o.seed || 1 };
+    const P = { st: o.st || null, vo: { view: 0, open: null, kind: '', jf: '', doc: null }, timer: null, last: 0, savedAt: 0, speed: 1, dbg: false, key: !!o.sandbox, busy: false, alive: true, seed: o.seed || 1, fbN: null, poll: null, sending: false };
     const def = o.def, toast = o.toast || ((m) => root.alert && root.alert(m)), T = s => RQSim.text(def, P.st, s);
     const save = r => { if (!o.save || !P.st) return Promise.resolve(); P.st.saved_at = Date.now(); P.savedAt = Date.now(); return o.save(P.st, r); };
     const $ = s => box.querySelector(s);
@@ -54,7 +57,7 @@
         <p><button type="button" class="${BTN}" id="simStart">Začít simulaci</button> ${o.back || ''}</p></div>`;
       $('#simStart').onclick = async () => {
         if (o.sandbox) P.seed = Math.max(1, +($('#simSeed')?.value || 1));
-        P.st = RQSim.start(def, o.sandbox ? P.seed : undefined); P.vo = { view: 0, open: null, kind: '', jf: '', doc: null };
+        P.st = RQSim.start(def, o.sandbox ? P.seed : undefined); P.fbN = null; P.vo = { view: 0, open: null, kind: '', jf: '', doc: null };
         await save(); paint(); run();
       };
     }
@@ -107,6 +110,63 @@
         P.st = null; intro();
       });
       if (o.tools) bindDebug();
+      afterChange();
+    }
+    // nová zpětná vazba → dialog; nové položky k posouzení → odeslat vyučujícímu (o.review)
+    function afterChange() {
+      const st = P.st; if (!st) return;
+      const fb = st.fb || []; if (P.fbN == null) P.fbN = fb.length;
+      if (fb.length > P.fbN) { const nw = fb.slice(P.fbN).filter(f => f.show && f.text); P.fbN = fb.length; if (nw.length) fbDialog(nw); }
+      const un = RQSim.waiting(st).filter(r => !r.sent);
+      if (o.review && un.length && !P.sending) {
+        P.sending = true;
+        Promise.all(un.map(r => o.review(r.key, r, def.actions.find(a => a.id === r.action), summary(def.actions.find(a => a.id === r.action), r.payload)).then(() => { if (P.st.reviews?.[r.key]) P.st.reviews[r.key].sent = true; })))
+          .then(() => save()).catch(e => toast('Odeslání k posouzení se nepovedlo: ' + e.message, true)).finally(() => { P.sending = false; });
+      }
+    }
+    // čitelný obsah odeslané položky pro vyučujícího: [{label, value}]
+    function summary(a, pl) {
+      if (!a) return [];
+      if (a.form) return (a.form.fields || []).map(f => { const v = pl?.form?.[f.id], ops = f.options || [];
+        return { label: T(f.label), value: f.type === 'checks' ? (v || []).map(id => T(ops.find(x => x.id === id)?.label || id)).join('; ') : f.type === 'select' ? T(ops.find(x => x.id === v)?.label || v || '') : String(v || '') }; });
+      if (a.choice) return [{ label: T(a.choice.prompt || a.label), value: T(a.choice.options.find(x => x.id === pl?.choice)?.label || pl?.choice || '') }];
+      if (a.pick) return [{ label: T(a.pick.prompt || a.label), value: (def.world?.subjects || []).find(x => x.id === pl?.pick)?.name || pl?.pick || '' }];
+      return [];
+    }
+    function fbDialog(L) {
+      document.getElementById('simFb')?.remove();
+      const ov = document.createElement('div'); ov.id = 'simFb'; ov.className = 'sim-ovl';
+      const TN = { ok: 'Správně', bad: 'Pozor', info: 'Zpětná vazba', critical: 'Kritická chyba' };
+      ov.innerHTML = `<div class="sim-dlgbox sim-fbdlg" role="dialog" aria-modal="true">${L.map(f => `<div class="tone ${H(f.tone === 'critical' ? 'bad' : f.tone)}">${H(TN[f.tone] || TN.info)}</div><p>${H(T(f.text))}</p>`).join('')}
+        <div class="sim-dlg-act"><button type="button" class="${BTN}" data-x>Rozumím</button></div></div>`;
+      document.body.appendChild(ov); const x = ov.querySelector('[data-x]'); x.onclick = () => ov.remove(); x.focus();
+      ov.addEventListener('keydown', e => { if (e.key === 'Escape') ov.remove(); });
+    }
+    // verdikty a ruční zásahy od vyučujícího (o.poll → {reviews:[{id,key,verdict,comment}], interventions:[{id,event_id,note}]})
+    async function pull() {
+      if (!o.poll || !P.alive || !P.st || P.st.ended) return;
+      let u; try { u = await o.poll(); } catch { return; }
+      if (!P.alive || !P.st || !u) return;
+      const rs = [], is = []; let st = P.st;
+      (u.reviews || []).forEach(r => { st = RQSim.verdict(def, st, r.key, r.verdict, r.comment); rs.push(r.id); });
+      (u.interventions || []).forEach(x => { if (!(st.ivDone || []).includes(x.id)) { st = RQSim.manual(def, st, x.event_id, x.note); st.ivDone = [...(st.ivDone || []), x.id]; } is.push(x.id); });
+      if (!rs.length && !is.length) return;
+      const n0 = P.st.inbox.length; P.st = st; if (st.inbox.length > n0) P.vo.open = st.inbox.length - 1;
+      toast(rs.length ? 'Vyučující posoudil(a) vaši práci – podívejte se do zpráv.' : 'Přišla nová zpráva od vyučujícího.');
+      await save(); if (o.ack) o.ack(rs, is).catch(() => {});
+      if (P.st.ended) return finish();
+      paint(); if (!P.timer) run();
+    }
+    // ve zkušebním průchodu hraje autor i vyučujícího
+    function teach(key, vid) {
+      const c = box.querySelector(`[data-vcomment="${CSS.escape(key)}"]`)?.value || '';
+      const n0 = P.st.inbox.length; P.st = RQSim.verdict(def, P.st, key, vid, c); if (P.st.inbox.length > n0) P.vo.open = P.st.inbox.length - 1;
+      if (P.st.ended) return finish(); paint(); if (!P.timer) run();
+    }
+    function teachManual(eid) {
+      const n = box.querySelector('#simManNote')?.value || '';
+      const n0 = P.st.inbox.length; P.st = RQSim.manual(def, P.st, eid, n); if (P.st.inbox.length > n0) P.vo.open = P.st.inbox.length - 1;
+      if (P.st.ended) return finish(); paint();
     }
 
     // Ladicí lišta (redakce): rychlost, posun času, stav; ve Studiu i klíč
@@ -120,13 +180,23 @@
         ${P.dbg ? `<pre>${H(JSON.stringify({ den: +(st.t / 24).toFixed(2), faze: st.phase, etapa: st.stage, seed: st.seed, role: st.cast, zmeny_sveta: st.wset,
           naplanovano: Object.fromEntries(Object.entries(st.sched).map(([k, v]) => [k, v === -1 ? 'v tomto průchodu nenastane' : 'den ' + (v / 24).toFixed(2)])),
           probiha: st.pending.map(p => p.id + ' → den ' + (p.due / 24).toFixed(2)), stav: st.vars, urceno: st.det, vyzadano: st.revealed, hotovo: Object.fromEntries(Object.entries(st.done).map(([k, v]) => [k, 'den ' + (v / 24).toFixed(2)])) }, null, 1))}</pre>` : ''}
+        ${o.sandbox ? teacherRow(st) : ''}
         ${o.sandbox && P.key ? key(def, st) : ''}</div>`;
+    }
+    function teacherRow(st) {
+      const W = RQSim.waiting(st), M = (def.events || []).filter(e => e.manual);
+      if (!W.length && !M.length) return '';
+      return `<div class="sim-teach"><b>Jako vyučující:</b>
+        ${W.map(r => { const a = def.actions.find(x => x.id === r.action); return `<div class="sim-teach-r"><span>${H(T(a?.label || r.action))}</span><input class="input" placeholder="komentář (nepovinný)" data-vcomment="${H(r.key)}">${(a?.review?.verdicts || []).map(v => `<button type="button" class="btn small" data-verdict="${H(r.key)}|${H(v.id)}">${H(v.label)}</button>`).join('')}</div>`; }).join('')}
+        ${M.length ? `<div class="sim-teach-r"><span>Ruční událost</span><select id="simMan">${M.map(e => `<option value="${H(e.id)}">${H(e.label || e.id)}${st.fired[e.id] != null ? ' (už poslána)' : ''}</option>`).join('')}</select><input class="input" id="simManNote" placeholder="poznámka studentovi (nepovinná)"><button type="button" class="btn small" id="simManGo">Poslat</button></div>` : ''}</div>`;
     }
     function bindDebug() {
       $('#simSpeed')?.addEventListener('change', e => { P.speed = +e.target.value; });
       $('#simDbgShow')?.addEventListener('change', e => { P.dbg = e.target.checked; paint(); });
       $('#simKey')?.addEventListener('change', e => { P.key = e.target.checked; paint(); });
       $('#simEnd')?.addEventListener('click', () => finish());
+      box.querySelectorAll('[data-verdict]').forEach(b => b.onclick = () => { const [k, v] = b.dataset.verdict.split('|'); teach(k, v); });
+      $('#simManGo')?.addEventListener('click', () => teachManual($('#simMan').value));
       box.querySelectorAll('.sim-debug [data-skip]').forEach(b => b.onclick = () => skip(+b.dataset.skip));
     }
     // posun času o h hodin (ladicí lišta, testy)
@@ -162,7 +232,7 @@
       const st = P.st, ev = RQSim.evaluate(def, st);
       if (o.finish && (await o.finish(st, ev)) !== false) return;
       box.innerHTML = result(def, st, { title: o.title, ref: o.ref, sandbox: o.sandbox, actions: `<p><button type="button" class="${BTN}" id="simAgain">Zkusit znovu</button> ${o.back || ''}</p>` });
-      $('#simAgain').onclick = () => { P.st = null; intro(); };
+      $('#simAgain').onclick = () => { P.st = null; P.fbN = null; intro(); };
     }
 
     // Volba, formulář nebo výběr subjektu v dialogu → {choice} / {form} / {pick}. Hodiny mezitím běží.
@@ -203,10 +273,11 @@
     document.addEventListener('visibilitychange', onHide);
     root.addEventListener && root.addEventListener('pagehide', () => { if (P.alive && P.timer && P.st) save(); });
 
-    if (P.st) { paint(); run(); } else intro();
+    if (o.poll) P.poll = setInterval(pull, o.pollMs || 15000);
+    if (P.st) { paint(); run(); pull(); } else intro();
     return {
       get st() { return P.st; }, paint, stop, skip,
-      destroy() { stop(); P.alive = false; document.removeEventListener('visibilitychange', onHide); document.getElementById('simDlg')?.remove(); }
+      pull, destroy() { stop(); P.alive = false; if (P.poll) clearInterval(P.poll); document.removeEventListener('visibilitychange', onHide); document.getElementById('simDlg')?.remove(); }
     };
   }
 

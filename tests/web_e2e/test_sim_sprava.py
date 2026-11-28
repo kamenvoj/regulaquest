@@ -73,6 +73,7 @@ with sync_playwright() as pw:
         if choice: q.locator(f'#simDlg input[value="{choice}"]').check()
         if pick or choice: q.click('#simDlg button[type=submit]')
         time.sleep(0.6)
+        if q.locator('#simFb').count(): q.click('#simFb [data-x]'); time.sleep(0.2)   # zpětná vazba po akci
     act('Zadat ověření', pick='MetroLab')
     act('Rozhodnout o tlakoměru', choice='stop')
     act('Objednat BTK pumpy', pick='ServisPlus')

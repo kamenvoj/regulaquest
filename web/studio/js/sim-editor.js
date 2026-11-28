@@ -109,7 +109,7 @@ window.RQSimEditor = (function () {
   }
 
   // ---------- skládačka podmínek ----------
-  const ROWS = { act: 'Akce', event: 'Událost', flag: 'Příznak', answer: 'Odpověď / volba', ind: 'Ukazatel', time: 'Čas', within: 'Lhůta od příznaku', stage: 'Fáze', attr: 'Údaj ve světě', rel: 'Vztah ve světě', det: 'Určení studentem', revealed: 'Vyžádaný údaj', picked: 'Výběr subjektu' };
+  const ROWS = { act: 'Akce', event: 'Událost', flag: 'Příznak', answer: 'Odpověď / volba', ind: 'Ukazatel', time: 'Čas', within: 'Lhůta od příznaku', stage: 'Fáze', attr: 'Údaj ve světě', rel: 'Vztah ve světě', det: 'Určení studentem', revealed: 'Vyžádaný údaj', picked: 'Výběr subjektu', review: 'Posouzení vyučujícím', text: 'Text odpovědi' };
   function parseRow(c) {
     if (!c || typeof c !== 'object') return { t: 'raw', c };
     const n = c.not;
@@ -128,6 +128,8 @@ window.RQSimEditor = (function () {
     if (c.det) return { t: 'det', op: c.is || 'correct', k: c.det.role + '.' + c.det.field };
     if (c.revealed) return { t: 'revealed', op: 'yes', k: c.revealed.role + '.' + c.revealed.field };
     if (n && n.revealed) return { t: 'revealed', op: 'no', k: n.revealed.role + '.' + n.revealed.field };
+    if (c.reviewed) return { t: 'review', a: c.reviewed.action, op: c.reviewed.status === 'wait' ? 'wait' : c.reviewed.status === 'none' ? 'none' : c.reviewed.verdict ? 'verdict' : 'done', vd: c.reviewed.verdict };
+    if (c.text) return { t: 'text', v: c.text.field, op: c.text.min_len != null && !(c.text.any || c.text.all || []).length ? 'min' : (c.text.all || []).length ? 'all' : (c.text.none || []).length ? 'none' : 'any', words: c.text.any || c.text.all || c.text.none || [], n: c.text.min_len };
     if (c.picked) return { t: 'picked', op: c.picked.ok === false ? 'wrong' : c.picked.ok === 'none' ? 'none' : 'ok', a: c.picked.action };
     if (c.attr) { const op = c.empty ? 'empty' : 'gte' in c ? 'gte' : 'lte' in c ? 'lte' : c.has ? 'has' : 'eq' in c ? 'eq' : 'set';
       return { t: 'attr', op, role: c.attr.role, fld: c.attr.field, x: c.eq ?? c.gte ?? c.lte ?? c.has }; }
@@ -168,6 +170,9 @@ window.RQSimEditor = (function () {
       case 'stage': return r.op === 'not' ? { not: { stage: r.sg } } : { stage: r.sg };
       case 'det': { const [role, field] = (r.k || '.').split('.'); return { det: { role, field }, is: r.op || 'correct' }; }
       case 'revealed': { const [role, field] = (r.k || '.').split('.'), q = { revealed: { role, field } }; return r.op === 'no' ? { not: q } : q; }
+      case 'review': { const q = { action: r.a }; if (r.op === 'wait' || r.op === 'none') q.status = r.op; if (r.op === 'verdict') q.verdict = r.vd || ''; return { reviewed: q }; }
+      case 'text': { const w = Array.isArray(r.words) ? r.words : String(r.words || '').split(',').map(x => x.trim()).filter(Boolean), q = { field: r.v };
+        if (r.op === 'min') q.min_len = num(r.n); else q[r.op || 'any'] = w; return { text: q }; }
       case 'picked': return { picked: { action: r.a, ok: r.op === 'wrong' ? false : r.op === 'none' ? 'none' : true } };
       case 'rel': { const q = { from: r.from, to: r.to }; if (r.rk) q.kind = r.rk; return r.op === 'not' ? { not: { rel: q } } : { rel: q }; }
       case 'attr': { const a = { role: r.role, field: r.fld }, fd = fieldOf(r.role, r.fld), x = parseVal(fd, r.x ?? '');
@@ -184,7 +189,7 @@ window.RQSimEditor = (function () {
   const defaultRow = t => ({ act: { done: acts()[0]?.id || '' }, event: { event: evs()[0]?.id || '' }, flag: { flag: flags()[0] || '' }, answer: { var: answers()[0]?.id || '', eq: '' },
     ind: { var: inds()[0]?.id || '', gte: 0 }, time: { day_gte: 1 }, within: { within: { action: acts()[0]?.id || '', from_flag: flags()[0] || '', days: 10 } },
     stage: { stage: stagesL()[0]?.id || '' }, det: { det: { role: spisL('student')[0]?.id.split('.')[0] || '', field: spisL('student')[0]?.id.split('.')[1] || '' }, is: 'correct' },
-    revealed: { revealed: { role: spisL('request')[0]?.id.split('.')[0] || '', field: spisL('request')[0]?.id.split('.')[1] || '' } }, picked: { picked: { action: (D.actions || []).find(a => a.pick)?.id || '', ok: true } }, attr: { attr: { role: rolesL()[0]?.id || '', field: 'name' } }, rel: { rel: { from: rolesL()[0]?.id || '', to: rolesL()[1]?.id || '' } } })[t] || { done: '' };
+    revealed: { revealed: { role: spisL('request')[0]?.id.split('.')[0] || '', field: spisL('request')[0]?.id.split('.')[1] || '' } }, picked: { picked: { action: (D.actions || []).find(a => a.pick)?.id || '', ok: true } }, review: { reviewed: { action: (D.actions || []).find(a => a.review)?.id || '' } }, text: { text: { field: answers().find(a => a.kind === 'text')?.id || '', any: [] } }, attr: { attr: { role: rolesL()[0]?.id || '', field: 'name' } }, rel: { rel: { from: rolesL()[0]?.id || '', to: rolesL()[1]?.id || '' } } })[t] || { done: '' };
   // skupina = {all:[...]} nebo {any:[...]}; jednotlivá podmínka se zobrazí jako skupina s jedním řádkem
   function asGroup(c) { if (!c) return { all: [] }; if (c.all || c.any) return c; return { all: [c] }; }
   function condUI(p, label, optional) {
@@ -225,6 +230,11 @@ window.RQSimEditor = (function () {
     else if (r.t === 'revealed') body = sel('k', spisL('request'), r.k, '— údaj na vyžádání —') + ops([['yes', 'byl vyžádán'], ['no', 'nebyl vyžádán']]);
     else if (r.t === 'picked') body = sel('a', (D.actions || []).filter(a => a.pick).map(a => ({ id: a.id, label: a.label })), r.a, '— akce s výběrem —') + ops([['ok', 'vybrán správný subjekt'], ['wrong', 'vybrán špatný subjekt'], ['none', 'zatím nevybráno']]);
     else if (r.t === 'stage') body = ops([['is', 'je'], ['not', 'není']]) + sel('sg', stagesL(), r.sg, '— fáze —');
+    else if (r.t === 'review') { const ra = (D.actions || []).filter(a => a.review), cur = ra.find(a => a.id === r.a);
+      body = sel('a', ra.map(a => ({ id: a.id, label: a.label })), r.a, '— akce s posouzením —') + ops([['done', 'byla posouzena (jakkoli)'], ['verdict', 'dostala verdikt'], ['wait', 'čeká na posouzení'], ['none', 'nebyla odeslána']])
+        + (r.op === 'verdict' ? sel('vd', (cur?.review?.verdicts || []).map(v => ({ id: v.id, label: v.label })), r.vd, '— verdikt —') : ''); }
+    else if (r.t === 'text') body = sel('v', answers().filter(a => a.kind === 'text'), r.v, '— textové pole formuláře —') + ops([['any', 'obsahuje některé slovo'], ['all', 'obsahuje všechna slova'], ['none', 'neobsahuje žádné slovo'], ['min', 'má alespoň znaků']])
+      + (r.op === 'min' ? numIn('n', r.n, 'znaků') : `<input class="input tiny" data-r="words" value="${H((r.words || []).join(', '))}" placeholder="slova oddělená čárkou (stačí část slova)" style="width:260px">`);
     else if (r.t === 'attr') { const fd = fieldOf(r.role, r.fld), num = fd?.type === 'number' || fd?.type === 'date';
       body = sel('role', rolesL(), r.role, '— role —') + `<select class="select tiny" data-r="fld">${opt(roleFields(r.role), r.fld, '— údaj —')}</select>`
         + ops([['eq', 'je'], ['neq', 'není'], ...(num ? [['gte', '≥'], ['lte', '≤']] : []), ...(fd?.type === 'multi' ? [['has', 'obsahuje']] : []), ['set', 'je vyplněno / ano'], ['empty', 'není vyplněno / ne']])
@@ -238,7 +248,7 @@ window.RQSimEditor = (function () {
   function readRow(el) {
     const t = el.dataset.t, q = k => el.querySelector(`[data-r="${k}"]`), v = k => q(k) ? q(k).value : undefined;
     if (t === 'raw') { try { return JSON.parse(v('raw')); } catch { return null; } }
-    const r = { t, op: v('op'), a: v('a'), b: v('b'), e: v('e'), f: v('f'), d: v('d'), v: v('v'), n: v('n'), sg: v('sg'), k: v('k'), role: v('role'), fld: v('fld'), x: v('x'), rk: v('rk'), from: v('from'), to: v('to') };
+    const r = { t, op: v('op'), a: v('a'), b: v('b'), e: v('e'), f: v('f'), d: v('d'), v: v('v'), n: v('n'), sg: v('sg'), k: v('k'), role: v('role'), fld: v('fld'), x: v('x'), rk: v('rk'), from: v('from'), to: v('to'), vd: v('vd'), words: v('words') };
     if (t === 'answer') {
       if (q('words')) r.val = v('words').split(',').map(x => x.trim()).filter(Boolean);
       else if (el.querySelector('[data-r="vals"]')) r.val = [...el.querySelectorAll('[data-r="vals"]:checked')].map(x => x.value);
@@ -360,6 +370,7 @@ window.RQSimEditor = (function () {
       ${fld('clock', 'Popis času (např. „Den {d} od přijetí hlášení“)')}
       <label class="se-f"><span>Datum dne 0 (volitelné – u hodin se ukáže datum; podle něj se počítají termíny BTK, ověření…)</span><input class="input" type="date" data-k="start_date" data-re value="${H(D.start_date || '')}"></label>
       ${fld('show_deadlines', 'Ukazovat studentům termíny (lhůty na Přehledu, další BTK / revize v evidenci)', 'bool')}
+      <label class="se-f"><span>Zpětná vazba k akcím</span><select class="select" data-k="feedback_mode"><option value=""${D.feedback_mode === 'end' ? '' : ' selected'}>Hned po akci (okno „Zpětná vazba“)</option><option value="end"${D.feedback_mode === 'end' ? ' selected' : ''}>Skrytě – student ji uvidí až v rozboru</option></select></label>
       <h3>Konec simulace podmínkou</h3><p class="fine">Volitelné – např. „rozpočet ≤ 0“ nebo „nastala událost X“.</p>
       ${condUI('end_when', 'Simulace skončí, když…', true)}${D.end_when ? fld('end_text', 'Text při ukončení') : ''}
     </div></div>`;
@@ -404,8 +415,40 @@ window.RQSimEditor = (function () {
         ${stageSel(`actions.${i}`, a, 'Dostupná ve fázích')}
         ${condUI(`actions.${i}.when`, 'Dostupná jen když…', true)}
         ${ty === 'choice' ? choiceUI(i) : ty === 'form' ? formUI(i) : ty === 'pick' ? pickUI(i) : ''}
-        ${effUI(`actions.${i}`, { title: 'Po dokončení akce', end: true })}</details>`; }).join('')}
+        ${effUI(`actions.${i}`, { title: 'Po dokončení akce', end: true })}
+        ${fbUI(i)}${reviewUI(i)}</details>`; }).join('')}
       <div class="se-addbar"><button class="btn" data-addact>+ Akce</button> <select class="select tiny" data-tpl><option value="">+ ze šablony (${H(pack.label)})…</option>${[...pack.actions, ...(pack === RQSimPacks.obecne ? [] : RQSimPacks.obecne.actions)].map((t, k) => `<option value="${k}">${H(t.label)}</option>`).join('')}</select></div>`;
+  }
+  // zpětná vazba hned po akci: seznam „když platí → text (+ důsledky)“, použije se první platná položka
+  const TONES = [['ok', 'Správně (zelená)'], ['bad', 'Chyba (červená)'], ['critical', 'Kritická chyba'], ['info', 'Informace']];
+  function fbUI(i) {
+    const L = D.actions[i].feedback || [];
+    return `<div class="se-sub"><h4>Zpětná vazba hned po akci ${L.length ? `<span class="fine">(${L.length})</span>` : ''}</h4>
+      <p class="fine">Po dokončení akce se použije <b>první</b> položka, jejíž podmínka platí (bez podmínky = vždy, dejte ji na konec). Student uvidí text v okně „Zpětná vazba“ – nebo až v rozboru, pokud to tak nastavíte v Základu. Důsledky mohou být i sankce (ukazatel, zpráva, příznak, fáze, konec).</p>
+      ${L.map((f, k) => `<div class="se-fb"><div class="se-cols"><label class="se-f"><span>Vyznění</span><select class="select" data-k="actions.${i}.feedback.${k}.tone">${TONES.map(([v, l]) => `<option value="${v}"${(f.tone || 'info') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+          <div style="text-align:right"><button class="btn tiny" data-mv="actions.${i}.feedback.${k}.-1">↑</button><button class="btn tiny" data-mv="actions.${i}.feedback.${k}.1">↓</button> <button class="btn tiny danger" data-del2="actions.${i}.feedback.${k}">Odebrat</button></div></div>
+        ${fld(`actions.${i}.feedback.${k}.text`, 'Text pro studenta', 'area', 2)}
+        ${condUI(`actions.${i}.feedback.${k}.when`, 'Jen když…', true)}
+        <details><summary class="fine">Důsledky (sankce, body…)</summary>${effUI(`actions.${i}.feedback.${k}`, { title: 'Když se tato zpětná vazba použije', end: true })}</details></div>`).join('')}
+      <button class="btn tiny" data-addfb="${i}">+ Zpětná vazba</button></div>`;
+  }
+  // odeslat k posouzení vyučujícím: verdikty (každý s vlastními důsledky), čas běží / stojí, náhradní verdikt
+  function reviewUI(i) {
+    const a = D.actions[i], r = a.review;
+    if (!r) return `<div class="se-sub"><h4>Posouzení vyučujícím</h4><p class="fine">Výsledek akce může posoudit vyučující (např. text hlášení). Student mezitím čeká, verdikt dostane jako zprávu a každý verdikt může spustit jiné pokračování.</p><button class="btn tiny" data-addrev="${i}">+ Odeslat k posouzení vyučujícím</button></div>`;
+    const V = r.verdicts || [];
+    return `<div class="se-sub se-rev"><h4>Posouzení vyučujícím</h4>
+      <div class="se-cols">${fld(`actions.${i}.review.prompt`, 'Pokyn pro vyučujícího (co posoudit)')}${fld(`actions.${i}.review.from`, 'Verdikt přijde od (např. „SÚKL“, „Ředitel“) – prázdné = Vyučující')}</div>
+      <label class="se-f"><span>Čas během posuzování</span><select class="select" data-revhold="${i}"><option value="run"${r.hold ? '' : ' selected'}>Běží dál – student může pokračovat</option><option value="hold"${r.hold ? ' selected' : ''}>Stojí – úkony jsou zamčené, dokud vyučující nerozhodne</option></select></label>
+      ${r.hold ? '' : `<div class="se-cols"><label class="se-f"><span>Když vyučující nerozhodne do (dní simulace) – prázdné = čeká se libovolně dlouho</span><input class="input" type="number" min="0" step="0.5" data-ty="num" data-k="actions.${i}.review.timeout_days" value="${H(r.timeout_days ?? '')}"></label>
+        <label class="se-f"><span>…platí verdikt</span><select class="select" data-k="actions.${i}.review.timeout_verdict" data-re>${opt(V.map(v => ({ id: v.id, label: v.label })), r.timeout_verdict, '— vyberte —')}</select></label></div>`}
+      ${V.map((v, k) => `<details class="se-card se-verdict"${openSet.has(`rev.${a.id}.${k}`) ? ' open' : ''} data-open-key="rev.${H(a.id)}.${k}"><summary><b>Verdikt: ${H(v.label || v.id)}</b>${v.retry ? ' <span class="fine">· student může akci opakovat</span>' : ''}</summary>
+        <div class="se-cols">${fld(`actions.${i}.review.verdicts.${k}.label`, 'Název verdiktu (tlačítko vyučujícího)')}<div style="text-align:right;padding-top:18px"><button class="btn tiny danger" data-del2="actions.${i}.review.verdicts.${k}">Odebrat verdikt</button></div></div>
+        ${fld(`actions.${i}.review.verdicts.${k}.text`, 'Zpráva studentovi (k ní se připojí komentář vyučujícího)', 'area', 2)}
+        ${fld(`actions.${i}.review.verdicts.${k}.retry`, 'Vráceno k přepracování – akce půjde provést znovu', 'bool')}
+        ${effUI(`actions.${i}.review.verdicts.${k}`, { title: 'Co verdikt spustí', end: true })}</details>`).join('')}
+      <button class="btn tiny" data-addverdict="${i}">+ Verdikt</button> <button class="btn tiny danger" data-delrev="${i}">Zrušit posouzení</button>
+      <p class="fine">Na verdikt navážete podmínkou „Posouzení vyučujícím“ (v událostech, akcích i hodnocení).</p></div>`;
   }
   function choiceUI(i) {
     const c = D.actions[i].choice;
@@ -441,8 +484,8 @@ window.RQSimEditor = (function () {
     const on = new Set(x.stages || []);
     return `<div class="se-line"><span>${H(label)}:</span><span class="se-checks" data-stg="${H(p)}">${stagesL().map(sg => `<label><input type="checkbox" value="${H(sg.id)}"${on.has(sg.id) ? ' checked' : ''}> ${H(sg.label)}</label>`).join('')}</span><span class="fine">${on.size ? '' : '(nic = ve všech fázích)'}</span></div>`;
   }
-  const TRIG = { when: 'Jakmile platí podmínka', at: 'V daný den', window: 'Náhodně v časovém okně', after: 'Po jiném dění (řetězení)' };
-  const trigOf = e => e.after ? 'after' : e.window_days ? 'window' : e.at_day != null ? 'at' : 'when';
+  const TRIG = { when: 'Jakmile platí podmínka', at: 'V daný den', window: 'Náhodně v časovém okně', after: 'Po jiném dění (řetězení)', manual: 'Ručně – pošle vyučující' };
+  const trigOf = e => e.manual ? 'manual' : e.after ? 'after' : e.window_days ? 'window' : e.at_day != null ? 'at' : 'when';
   function tabEv() {
     const L = D.events || [];
     return `<p class="fine">Události přicházejí samy – podle času, podmínek nebo jako důsledek jiného dění. „Náhodně v okně“ dává každému studentovi jiný okamžik; „pravděpodobnost“ určuje, zda událost v průchodu vůbec nastane.</p>
@@ -457,9 +500,9 @@ window.RQSimEditor = (function () {
           <label class="se-f"><span>Pravděpodobnost, že v průchodu nastane (%) – prázdné = vždy</span><input class="input" type="number" min="0" max="100" data-prob="${i}" value="${e.probability == null ? '' : Math.round(e.probability * 100)}"></label></div>
         <div><button class="btn tiny" data-dupev="${i}">Duplikovat</button> <button class="btn tiny danger" data-del="events.${i}">Smazat událost</button></div></div>
         ${stageSel(`events.${i}`, e, 'Může nastat ve fázích')}
-        ${condUI(`events.${i}.when`, tg === 'when' ? 'Nastane, jakmile…' : 'Nastane jen když v tu chvíli platí…', tg !== 'when')}
+        ${tg === 'manual' ? '<p class="fine">Vyučující ji pošle ze stránky „Posuzování a zásahy“ jednomu, více nebo všem studentům (ve zkušebním průchodu tlačítkem v liště). Může k ní připsat poznámku.</p>' : condUI(`events.${i}.when`, tg === 'when' ? 'Nastane, jakmile…' : 'Nastane jen když v tu chvíli platí…', tg !== 'when')}
         ${effUI(`events.${i}`, { title: 'Co se stane', end: true })}
-        ${tg !== 'when' && e.when ? (e.else ? effUI(`events.${i}.else`, { title: 'Jinak (podmínka neplatí)', end: true }) + `<button class="btn tiny" data-del="events.${i}.else">Odebrat větev „jinak“</button>` : `<button class="btn tiny" data-addelse="${i}">+ Větev „jinak“</button>`) : ''}</details>`; }).join('')}
+        ${tg !== 'when' && tg !== 'manual' && e.when ? (e.else ? effUI(`events.${i}.else`, { title: 'Jinak (podmínka neplatí)', end: true }) + `<button class="btn tiny" data-del="events.${i}.else">Odebrat větev „jinak“</button>` : `<button class="btn tiny" data-addelse="${i}">+ Větev „jinak“</button>`) : ''}</details>`; }).join('')}
       <button class="btn" data-addev>+ Událost</button>`;
   }
   function afterUI(i, e) {
@@ -473,6 +516,7 @@ window.RQSimEditor = (function () {
         : fld(`events.${i}.after.days`, 'Za kolik dní', 'num')}</div>`;
   }
   function trigLabel(e) {
+    if (e.manual) return 'ručně – pošle vyučující';
     if (e.window_days) return `náhodně ${e.window_days[0]}.–${e.window_days[1]}. den`;
     if (e.at_day != null) return `${e.at_day}. den`;
     if (e.after) { const k = e.after, what = k.action ? acts().find(a => a.id === k.action)?.label : k.event ? evs().find(x => x.id === k.event)?.label : k.flag; return `${k.days_range ? k.days_range.join('–') : k.days || 0} d po: ${what || '?'}`; }
@@ -827,13 +871,19 @@ window.RQSimEditor = (function () {
       if (s.value === 'choice' && !a.choice) a.choice = { prompt: a.label, options: [{ id: 'o1', label: 'Možnost A' }, { id: 'o2', label: 'Možnost B' }] };
       if (s.value === 'form' && !a.form) a.form = { title: a.label, fields: [{ id: 'f1', label: 'Pole', type: 'text' }] };
       openSet.add('act.' + a.id); touch(true); });
+    el.querySelectorAll('[data-addfb]').forEach(b => b.onclick = e => { e.preventDefault(); const a = D.actions[+b.dataset.addfb]; (a.feedback = a.feedback || []).push({ tone: 'ok', text: '' }); touch(true); });
+    el.querySelectorAll('[data-addrev]').forEach(b => b.onclick = e => { e.preventDefault(); D.actions[+b.dataset.addrev].review = { prompt: '', verdicts: [{ id: 'ok', label: 'Přijato', text: '' }, { id: 'back', label: 'Vráceno k doplnění', text: '', retry: true }] }; touch(true); });
+    el.querySelectorAll('[data-delrev]').forEach(b => b.onclick = e => { e.preventDefault(); if (!confirm('Zrušit posouzení vyučujícím u této akce?')) return; delete D.actions[+b.dataset.delrev].review; touch(true); });
+    el.querySelectorAll('[data-addverdict]').forEach(b => b.onclick = e => { e.preventDefault(); const r = D.actions[+b.dataset.addverdict].review; (r.verdicts = r.verdicts || []).push({ id: uid('v', new Set(r.verdicts.map(v => v.id))), label: 'Nový verdikt', text: '' }); touch(true); });
+    el.querySelectorAll('[data-revhold]').forEach(sl => sl.onchange = () => { const r = D.actions[+sl.dataset.revhold].review; if (sl.value === 'hold') { r.hold = true; delete r.timeout_days; delete r.timeout_verdict; } else delete r.hold; touch(true); });
     el.querySelectorAll('[data-addopt]').forEach(b => b.onclick = e => { e.preventDefault(); const c = D.actions[+b.dataset.addopt].choice; c.options.push({ id: uid('o', new Set(c.options.map(o => o.id))), label: 'Nová možnost' }); touch(true); });
     el.querySelectorAll('[data-addfield]').forEach(b => b.onclick = e => { e.preventDefault(); const f = D.actions[+b.dataset.addfield].form; f.fields = f.fields || []; f.fields.push({ id: uid('f', new Set(f.fields.map(x => x.id))), label: 'Nové pole', type: 'select', options: [{ id: 'o1', label: 'Možnost' }] }); touch(true); });
     el.querySelectorAll('[data-addfopt]').forEach(b => b.onclick = e => { e.preventDefault(); const [i, k] = b.dataset.addfopt.split('.'), fl = D.actions[+i].form.fields[+k]; fl.options = fl.options || []; fl.options.push({ id: uid('o', new Set(fl.options.map(o => o.id))), label: 'Možnost' }); touch(true); });
     // události
     el.querySelector('[data-addev]')?.addEventListener('click', () => { D.events = D.events || []; const id = uid('e', new Set(D.events.map(e => e.id))); D.events.push({ id, label: 'Nová událost', window_days: [1, 3] }); openSet.add('ev.' + id); touch(true); });
     el.querySelectorAll('[data-dupev]').forEach(b => b.onclick = e => { e.preventDefault(); const x = clone(D.events[+b.dataset.dupev]); x.id = uid('e', new Set(D.events.map(e => e.id))); x.label = (x.label || x.id) + ' (kopie)'; D.events.push(x); openSet.add('ev.' + x.id); touch(true); });
-    el.querySelectorAll('[data-trig]').forEach(s => s.onchange = () => { const e = D.events[+s.dataset.trig]; delete e.at_day; delete e.window_days; delete e.after;
+    el.querySelectorAll('[data-trig]').forEach(s => s.onchange = () => { const e = D.events[+s.dataset.trig]; delete e.at_day; delete e.window_days; delete e.after; delete e.manual;
+      if (s.value === 'manual') { e.manual = true; delete e.when; delete e.else; delete e.probability; if (!e.label) e.label = 'Ruční událost'; }
       if (s.value === 'at') e.at_day = 1; if (s.value === 'window') e.window_days = [1, 3]; if (s.value === 'after') e.after = { action: acts()[0]?.id || '', days: 1 };
       if (s.value === 'when' && !e.when) e.when = { all: [] }; touch(true); });
     el.querySelectorAll('[data-afterkind]').forEach(s => s.onchange = () => { const k = D.events[+s.dataset.afterkind].after; delete k.action; delete k.event; delete k.flag; k[s.value] = ''; touch(true); });
