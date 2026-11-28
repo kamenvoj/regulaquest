@@ -825,7 +825,12 @@ class DatabaseTest(unittest.TestCase):
     def test_sim_catalog(self):
         self.as_user(ADMIN)
         cat = self.call('rq_sim_catalog')
-        self.assertEqual(len(cat['config']['subject_types']), 9)
+        self.assertEqual(len(cat['config']['subject_types']), 19)
+        self.assertEqual(cat['config']['verze'], 2)
+        self.assertEqual(len([c for c in cat['config']['codelists']['nb'] if c['code'].startswith('MD')]), 71)
+        srv = [r for r in cat['relations'] if r['kind'] == 'servisuje'][0]
+        self.assertEqual((srv['target_kind'], srv['target_id'], srv['data']['vyrobky']), ('subject', 's-medivia', ['v-infusim-p3']))
+        self.assertEqual([s['data'].get('adresa') for s in cat['subjects'] if s['id'] == 's-lipovec'], ['Lipovec (fiktivní)'])
         self.assertIn('v-infusim-p3', [m['id'] for m in cat['models']])
         sid = self.call('rq_sim_cat_save', 'subject', None, {'type': 'distributor', 'name': 'Test distributor', 'data': {'iszp': True}})
         mid = self.call('rq_sim_cat_save', 'model', None, {'product_id': 'p-infuzni-pumpa', 'manufacturer_id': 's-medivia', 'name': 'InfuSIM P4', 'data': {'sw': '1.0', 'trida': 'IIa'}})

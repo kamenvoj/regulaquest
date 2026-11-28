@@ -1,5 +1,25 @@
 # Změny
 
+## 0.40.0 – 2026-11-28 · Katalog simulací – přehled a pole
+- Subjekty: nový přehled – dlaždice skupin s počty, typy, tabulka se sloupci podle typu (řazení), detail přes celou
+  šířku s návratem na seznam; „+ Subjekt“ předvyplní vybraný typ.
+- Skupiny a typy: hospodářské subjekty (výrobce, zplnomocněný zástupce, dovozce, distributor, sponzor klinické zkoušky),
+  poskytovatelé, služby a technika (servis, revizní technik, AMS, akreditovaná kalibrační laboratoř, zkušební laboratoř,
+  držitel povolení k hodnocení vlastností zdroje IZ), posuzování shody a etika (oznámený subjekt, etická komise),
+  orgány a instituce (státní orgán, zdravotní pojišťovna), ostatní (média, pacient, jiný).
+- Společná pole všech subjektů: adresa, usazení (ČR / jiný stát EU / mimo EU), IČO. Registrace: SRN (EUDAMED) u výrobce,
+  zástupce a dovozce; ISZP u distributora a servisu.
+- Nové typy polí: tabulka, více možností, nadpis oddílu. Poskytovatel: zřizovatel, veřejný zadavatel, rozsah péče
+  (obor, forma, druh), radiační ochrana (registrant / držitel povolení, ustanovená osoba, kategorie pracoviště…).
+  Oznámený subjekt: jmenování po předpisech s kódy MDA/MDN/MDS/MDT a IVR/IVS/IVT/IVP/IVD (prov. nařízení (EU) 2017/2185).
+- Vztahy: povolené typy cíle; oprávněný servis k výrobci (všechny ZP nebo vybrané výrobky); smlouvy se zdravotními
+  pojišťovnami se smluvními obory; další druhy (revize, ověřování měřidel, kalibrace, přejímací zkoušky / ZDS, pronájem…).
+- Produkty: druh produktu ZP / jiný produkt, filtry (měřicí funkce, zdroj IZ, software, AI), nová pole (pravidlo
+  klasifikace, EMDN, implantabilní, sterilní, životnost, MDSW, třída SW, kategorie zdroje IZ, ZDS…) a oddíl
+  Digitální vlastnosti (síť, osobní údaje, AI, kritičnost). Výrobek: stav na trhu, cena; kus: inventární číslo,
+  pořízení, vlastnictví, poslední ZPS/ZDS.
+- Migrace 30_simulace_katalog_pole.sql (nahradí výchozí nastavení polí z migrace 29 a doplní ukázková data).
+
 ## 0.39.0 – 2026-11-28 · Katalog simulací (fáze A)
 - Studio → Simulace: **Editor událostí** (dříve Scénáře), nově **Subjekty**, **Produkty** a **Nastavení polí**.
 - Subjekty: typy (výrobce, zplnomocněný zástupce, dovozce, distributor, poskytovatel, servis, oznámený subjekt,
