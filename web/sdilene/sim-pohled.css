@@ -73,7 +73,7 @@
 .sim-grid2{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
 .sim-main{min-width:0}
 .sim-tabs{display:flex;gap:4px;border-bottom:1px solid #dde6e5;margin-bottom:12px;flex-wrap:wrap}
-.sim-tabs button{border:0;background:none;padding:8px 11px;font-weight:650;color:#4d6469;border-bottom:2px solid transparent;cursor:pointer;font:inherit}
+.sim-tabs button{border:0;background:none;padding:7px 9px;font-weight:650;color:#4d6469;border-bottom:2px solid transparent;cursor:pointer;font:inherit;font-size:14px}
 .sim-tabs button.on{color:#135f62;border-bottom-color:#135f62}
 .sim-tabs .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c2410c;vertical-align:middle}
 .sim-mail{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px}
@@ -125,3 +125,18 @@
 .sim-tbl tr.sum td{border-top:2px solid #cfdcde;background:#f6faf9}
 .sim-row{cursor:pointer}.sim-row:hover td{background:#f1f7f6}
 .sim-over{color:#b42318;font-weight:700}
+/* dialog úkonu a klíč pro autora (přehrávač sim-hrac.js) */
+.sim-ovl{position:fixed;inset:0;background:rgba(10,25,35,.45);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
+.sim-dlgbox{background:#fff;border-radius:12px;max-width:620px;width:100%;max-height:90vh;overflow:auto;padding:20px 22px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.sim-dlgbox h2{margin:0 0 6px;font-size:19px}
+.sim-dlgbox textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px 10px;border:1px solid #cfd8dc;border-radius:8px}
+.sim-dlgbox .input{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cfd8dc;border-radius:8px;font:inherit}
+.sim-dlg-act{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.sim-sandbox{background:#eef0ff;border:1px dashed #9aa5e0;border-radius:10px;padding:8px 12px;font-size:13px}
+.sim-key{flex-basis:100%;background:#fff;border-radius:8px;padding:8px 10px;margin-top:4px}
+.sim-key-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 18px}
+.sim-key h4{margin:8px 0 4px;font-size:12.5px}
+.sim-key ul{margin:0;padding-left:16px}
+.sim-key li{margin:2px 0;line-height:1.4}
+.sim-key li.ok{color:#23683a}.sim-key li.no{color:#b42318}
+.sim-key .bad{color:#b42318}

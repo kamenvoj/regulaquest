@@ -13,7 +13,7 @@ ADMIN = str(uuid.UUID(int=1))
 if not c.execute("select 1 from publications limit 1").fetchone():      # studentská část potřebuje publikaci
     c.execute("select set_config('request.jwt.claim.sub', %s, false)", (ADMIN,)); c.execute("set role authenticated")
     c.execute("select rq_publish('test simulací')"); c.execute("reset role")
-c.execute("delete from sim_scenarios where id <> 'vigilance-infuzni-pumpa'"); c.execute("delete from sim_runs"); c.execute("delete from sim_scenario_groups"); c.execute("update sim_scenarios set status = 'draft'")
+c.execute("delete from sim_scenarios where id not in ('vigilance-infuzni-pumpa', 'sprava-zp-kontrola')"); c.execute("delete from sim_runs"); c.execute("delete from sim_scenario_groups"); c.execute("update sim_scenarios set status = 'draft'")
 errs = []
 def login(p, url, user):
     p.goto(url); p.fill('#rqUser', user); p.fill('#rqPass', 'Heslo12345AB'); p.click('button[type=submit]')
@@ -47,7 +47,7 @@ with sync_playwright() as pw:
     r.click('#simBegin'); time.sleep(0.6)
     r.click('.sim-tabs button:has-text("Události")'); time.sleep(0.3)
     print('krize – hodiny:', r.locator('#simClock').inner_text(), '| pošta:', r.locator('.sim-inbox li').count())
-    adv = lambda h: (r.evaluate(f"SM.st = RQSim.advance(SM.def, SM.st, {h}); simSave(); simPaint()"), time.sleep(0.3))   # zrychlení času v testu
+    adv = lambda h: (r.evaluate(f"SM.player.skip({h})"), time.sleep(0.3))   # zrychlení času v testu
     act(r, 'Vyžádat si podrobnosti'); act(r, 'Vyžádat vrácení'); act(r, 'Zjistit, kolik pump')
     print('probíhá:', r.locator('.sim-pend-i span').all_inner_texts())
     act(r, 'Posoudit závažnost', ['serious'])

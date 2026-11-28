@@ -1,5 +1,15 @@
 # Změny
 
+## 0.46.0 – 2026-11-28 · Vyzkoušet scénář přímo ve Studiu
+- Editor scénáře: nová záložka **▶ Vyzkoušet** – celý průchod přesně tak, jak ho uvidí student, včetně
+  **neuložených** změn; nic se neukládá a nepočítá do výsledků. Tlačítko „▶ Vyzkoušet“ i v seznamu scénářů.
+- Ve zkušebním průchodu: volba obsazení rolí (číslo náhody), posun času, **klíč pro autora** (průběžné hodnocení
+  pravidel, správné hodnoty údajů, které určuje student, a správný výběr subjektu), „Ukončit a rozbor“. Při přepnutí
+  záložky se průchod zachová; když se scénář změní, začne znovu.
+- Průchod ve studentské části i ve Studiu kreslí společný přehrávač (sdilene/sim-hrac.js) – Studio tedy ukazuje
+  stejný kód, který běží studentům. Odkaz do studentské části zůstává („Studentská část ↗“, uložená verze).
+- Záložky prostředí jsou kompaktnější (méně zalamování).
+
 ## 0.45.0 – 2026-11-28 · Prostředí správy ZP
 - Katalog: **personál** poskytovatele (jen role a oddělení, bez jmen), **instruktáže** k modelům (kdy, kdo provedl)
   a **historie kusů** (převzetí, BTK, oprava, elektrorevize, ověření, kalibrace, zkoušky ionizujícího záření,

@@ -109,7 +109,7 @@ window.RQSimAreas = (function () {
     el.innerHTML = `<div class="sa-pvbar"><label>Scénář <select class="select" data-pvsc>${L.map(x => `<option value="${H(x.id)}"${x.id === pv.sc ? ' selected' : ''}>${H(x.title)}</option>`).join('')}</select></label>
         <label>Ukázka obsazení č. <input class="input tiny" type="number" min="1" data-pvseed value="${pv.seed}" style="width:70px"></label>
         <label>Stav po <input class="input tiny" type="number" min="0" step="0.5" data-pvdays value="${pv.days}" style="width:70px"> dnech</label>
-        <span class="fine">Náhled je jen ukázka – úkony v něm nejdou provést. Celý průchod vyzkoušíte tlačítkem „Vyzkoušet“ u scénáře.</span></div><div id="saPv"></div>`;
+        <span class="fine">Náhled je jen ukázka – úkony v něm nejdou provést. Celý průchod vyzkoušíte tlačítkem „▶ Vyzkoušet“ u scénáře – přímo tady ve Studiu.</span></div><div id="saPv"></div>`;
     let st; try { st = RQSimPreview.sample(def, pv.seed, pv.days); } catch (e) { el.querySelector('#saPv').innerHTML = `<div class="notice">Náhled se nepodařilo připravit: ${H(e.message)}</div>`; return; }
     RQSimPreview.draw(el.querySelector('#saPv'), def, a, st, pv.o);
     el.querySelector('[data-pvsc]').onchange = e => { pv.sc = e.target.value; pv.o = { view: 0, open: null }; previewPage(box, scenarios); };

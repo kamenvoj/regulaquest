@@ -41,7 +41,7 @@ window.RQSimPacks['sprava-zp'] = { label: 'Správa ZP', actions: [
 window.RQSimEditor = (function () {
   let D = null, sc = null, tab = 'base', dirty = false, onBack = null, rawErr = '';
   const MODULES = { vigilance: 'Vigilance – nežádoucí příhody', obecne: 'Obecná simulace' };
-  const TABS = [['base', 'Základ'], ['roles', 'Role a svět'], ['ui', 'Pohled studenta'], ['cases', 'Případy'], ['stages', 'Fáze'], ['ind', 'Ukazatele'], ['msg', 'Zprávy a podklady'], ['act', 'Akce'], ['ev', 'Události'], ['rule', 'Hodnocení'], ['time', 'Časová osa'], ['check', 'Kontrola'], ['pv', 'Náhled'], ['json', 'JSON']];
+  const TABS = [['base', 'Základ'], ['roles', 'Role a svět'], ['ui', 'Pohled studenta'], ['cases', 'Případy'], ['stages', 'Fáze'], ['ind', 'Ukazatele'], ['msg', 'Zprávy a podklady'], ['act', 'Akce'], ['ev', 'Události'], ['rule', 'Hodnocení'], ['time', 'Časová osa'], ['check', 'Kontrola'], ['pv', 'Náhled'], ['try', '▶ Vyzkoušet'], ['json', 'JSON']];
   let WORLD = null, SIMRES = null;   // snímek katalogu (pro role a kontrolu) · výsledek zkušebních průchodů
   const withWorld = () => ({ ...D, world: WORLD });
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -575,13 +575,28 @@ window.RQSimEditor = (function () {
   let PV = { seed: 1, days: 3, o: { view: 0, open: null } };
   function tabPv() { return `<div class="sa-pvbar"><label>Ukázka obsazení č. <input class="input tiny" type="number" min="1" data-pvseed value="${PV.seed}" style="width:70px"></label>
       <label>Stav po <input class="input tiny" type="number" min="0" step="0.5" data-pvdays value="${PV.days}" style="width:70px"> dnech</label>
-      <span class="fine">Náhled ukazuje i neuložené změny. Úkony v něm nejdou provést – celý průchod vyzkoušíte tlačítkem „Vyzkoušet“.</span></div><div id="sePv"></div>`; }
+      <span class="fine">Náhled ukazuje i neuložené změny. Úkony v něm nejdou provést – celý průchod vyzkoušíte v záložce ▶ Vyzkoušet.</span></div><div id="sePv"></div>`; }
   function bindPv(el) {
     const box = el.querySelector('#sePv'); if (!box) return;
     if (!WORLD) { box.innerHTML = '<p class="fine">Načítám katalog…</p>'; return; }
     try { const def = withWorld(); RQSimPreview.draw(box, def, curArea(), RQSimPreview.sample(def, PV.seed, PV.days), PV.o); } catch (e) { box.innerHTML = `<div class="notice">Náhled se nepodařilo připravit: ${H(e.message)}</div>`; }
     el.querySelector('[data-pvseed]').onchange = e => { PV.seed = Math.max(1, +e.target.value || 1); render(); };
     el.querySelector('[data-pvdays]').onchange = e => { PV.days = Math.max(0, +e.target.value || 0); PV.o.open = null; render(); };
+  }
+
+  // ---------- Vyzkoušet: celý průchod jako student, přímo ve Studiu (neukládá se) ----------
+  let TRY = { player: null, st: null, sig: '', seed: 1 };
+  function tabTry() { return `<p class="fine se-trynote">Průchod jako student – s <b>neuloženými</b> změnami, nic se neukládá a do výsledků se nepočítá. V liště je posun času, klíč (správné odpovědi a průběžné hodnocení) a ukončení s rozborem. Když scénář mezitím upravíte, průchod začne znovu.</p><div id="seTry"></div>`; }
+  function tryStop() { if (TRY.player) { TRY.st = TRY.player.st; TRY.player.destroy(); TRY.player = null; } }
+  function bindTry(el) {
+    const bx = el.querySelector('#seTry'); if (!bx) return;
+    if (!WORLD) { bx.innerHTML = '<p class="fine">Načítám katalog…</p>'; return; }
+    const def = clone(withWorld()), sig = JSON.stringify(D), a = curArea();
+    if (sig !== TRY.sig) { TRY.st = null; TRY.sig = sig; }
+    try {
+      TRY.player = RQSimPlayer.mount(bx, { def, area: a, title: D.title, status: sc ? sc.status : 'draft', moduleLabel: a ? a.title : (D.module || ''), st: TRY.st, seed: TRY.seed,
+        tools: true, sandbox: true, toast: (m, e) => toast(m, e), restartConfirm: 'Začít zkušební průchod znovu?', back: '' });
+    } catch (e) { bx.innerHTML = `<div class="notice">Průchod se nepodařilo spustit: ${H(e.message)}</div>`; }
   }
 
   // ---------- Případy ----------
@@ -751,6 +766,7 @@ window.RQSimEditor = (function () {
   const openSet = new Set();
   function render() {
     const el = box(); if (!el || !D) return;
+    tryStop();
     // zapamatuj si otevřené karty
     el.querySelectorAll('details[data-open-key]').forEach(d => { if (d.open) openSet.add(d.dataset.openKey); else openSet.delete(d.dataset.openKey); });
     const errs = RQSim.validate(withWorld()), warns = warnings();
@@ -758,12 +774,12 @@ window.RQSimEditor = (function () {
     el.innerHTML = `<div class="se">
       <div class="se-top"><div><div class="eyebrow">SIMULACE / EDITOR SCÉNÁŘE</div><h1>${H(D.title || 'Nový scénář')}</h1>
         <p class="fine">${sc ? (sc.status === 'ready' ? 'Připraveno – změny uvidí studenti v nových průchodech' : 'Koncept') : 'Nový scénář – zatím neuložený'}${dirty ? ' · <b class="se-dirty">neuložené změny</b>' : ''}</p></div>
-        <div class="head-actions"><button class="btn" data-back>← Zpět na seznam</button>${sc ? `<a class="btn" href="${H(reader())}/#/simulace/${encodeURIComponent(sc.id)}" target="_blank" rel="noopener" data-try>Vyzkoušet ↗</a>` : ''}<button class="btn accent" data-save>Uložit</button></div></div>
+        <div class="head-actions"><button class="btn" data-back>← Zpět na seznam</button><button class="btn" data-trytab>▶ Vyzkoušet</button>${sc ? `<a class="btn" href="${H(reader())}/#/simulace/${encodeURIComponent(sc.id)}" target="_blank" rel="noopener" data-try title="Uložená verze ve studentské části">Studentská část ↗</a>` : ''}<button class="btn accent" data-save>Uložit</button></div></div>
       <div class="se-tabs">${TABS.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${l}${k === 'act' ? ` (${(D.actions || []).length})` : k === 'ev' ? ` (${(D.events || []).length})` : k === 'rule' ? ` (${(D.rules || []).length})` : k === 'msg' ? ` (${Object.keys(D.messages || {}).length})` : k === 'roles' ? ` (${(D.roles || []).length})` : k === 'stages' ? ` (${(D.stages || []).length})` : k === 'cases' ? ` (${(D.cases || []).length})` : ''}</button>`).join('')}</div>
-      <div class="se-main"><div class="se-body">${({ base: tabBase, cases: tabCases, pv: tabPv, ui: tabUi, roles: tabRoles, stages: tabStages, ind: tabInd, msg: tabMsg, act: tabAct, ev: tabEv, rule: tabRule, time: tabTime, check: tabCheck, json: tabJson })[tab]()}</div>
-        <aside class="se-check"><h3>Kontrola</h3>${errs.length ? `<ul class="err">${errs.map(x => `<li>${H(x)}</li>`).join('')}</ul>` : '<p class="ok">✓ Bez chyb</p>'}
+      <div class="se-main${tab === 'try' ? ' se-full' : ''}"><div class="se-body">${({ base: tabBase, cases: tabCases, pv: tabPv, try: tabTry, ui: tabUi, roles: tabRoles, stages: tabStages, ind: tabInd, msg: tabMsg, act: tabAct, ev: tabEv, rule: tabRule, time: tabTime, check: tabCheck, json: tabJson })[tab]()}</div>
+        ${tab === 'try' ? '' : `<aside class="se-check"><h3>Kontrola</h3>${errs.length ? `<ul class="err">${errs.map(x => `<li>${H(x)}</li>`).join('')}</ul>` : '<p class="ok">✓ Bez chyb</p>'}
           ${warns.length ? `<h4>Upozornění</h4><ul class="warn">${warns.map(x => `<li>${H(x)}</li>`).join('')}</ul>` : ''}
-          <p class="fine">Scénář s chybami lze uložit jako koncept, ale nelze ho označit jako připravený.</p></aside></div>
+          <p class="fine">Scénář s chybami lze uložit jako koncept, ale nelze ho označit jako připravený.</p></aside>`}</div>
       <datalist id="seFlags">${flags().map(f => `<option value="${H(f)}">`).join('')}</datalist></div>`;
     bind(el); window.scrollTo(0, sy);
   }
@@ -779,16 +795,17 @@ window.RQSimEditor = (function () {
   }
   function bind(el) {
     el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (tab === 'json' && !applyRaw()) return; tab = b.dataset.tab; render(); });
-    el.querySelector('[data-back]').onclick = () => { if (dirty && !confirm('Máte neuložené změny. Opravdu odejít?')) return; D = null; onBack && onBack(); };
+    el.querySelector('[data-back]').onclick = () => { if (dirty && !confirm('Máte neuložené změny. Opravdu odejít?')) return; tryStop(); D = null; onBack && onBack(); };
     el.querySelector('[data-save]').onclick = save;
-    el.querySelector('[data-try]')?.addEventListener('click', e => { if (dirty) { e.preventDefault(); toast('Nejdřív uložte – vyzkoušet jde uložená verze.', true); } });
+    el.querySelector('[data-try]')?.addEventListener('click', e => { if (dirty) { e.preventDefault(); toast('Ve studentské části je jen uložená verze – uložte, nebo použijte ▶ Vyzkoušet.', true); } });
+    el.querySelector('[data-trytab]').onclick = () => { if (tab === 'json' && !applyRaw()) return; tab = 'try'; render(); window.scrollTo(0, 0); };
     bindFields(el); bindCond(el); bindEff(el);
     el.querySelectorAll('[data-del]').forEach(b => b.onclick = e => { e.preventDefault(); if (!confirm('Smazat?')) return; set(b.dataset.del, undefined); touch(true); });
     el.querySelectorAll('[data-del2]').forEach(b => b.onclick = e => { e.preventDefault(); set(b.dataset.del2, undefined); touch(true); });
     el.querySelectorAll('[data-mv]').forEach(b => b.onclick = e => { e.preventDefault(); const ks = b.dataset.mv.split('.'), d = ks.pop(), i = ks.pop(), L = get(ks.join('.')), j = +i + +d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; touch(true); });
     el.querySelectorAll('[data-stg]').forEach(box => box.querySelectorAll('input').forEach(cb => cb.onchange = () => {
       const v = [...box.querySelectorAll('input:checked')].map(x => x.value); set(box.dataset.stg + '.stages', v.length ? v : undefined); touch(true); }));
-    bindRoles(el); bindStages(el); bindCheck(el); bindUi(el); bindCases(el); if (tab === 'pv') bindPv(el);
+    bindRoles(el); bindStages(el); bindCheck(el); bindUi(el); bindCases(el); if (tab === 'pv') bindPv(el); if (tab === 'try') bindTry(el);
     el.querySelectorAll('[data-picktypes]').forEach(box => box.querySelectorAll('input').forEach(cb => cb.onchange = () => { D.actions[+box.dataset.picktypes].pick.types = [...box.querySelectorAll('input:checked')].map(x => x.value); touch(true); }));
     el.querySelectorAll('[data-pickmode]').forEach(sl => sl.onchange = () => { const pk = D.actions[+sl.dataset.pickmode].pick; pk.correct = sl.value === 'role' ? { role: rolesL()[0]?.id || '' } : sl.value === 'rel' ? { rel: { kind: '', to: rolesL()[0]?.id || '' } } : {}; touch(true); });
     // ukazatele
@@ -863,7 +880,8 @@ window.RQSimEditor = (function () {
     sc = scenario ? { id: scenario.id, status: scenario.status } : null;
     D = scenario ? clone(scenario.definition) : opts.definition ? clone(opts.definition) : BLANK(opts.module || 'vigilance');
     if (!scenario && opts.definition) D.title = (D.title || 'Scénář') + (opts.copy ? ' (kopie)' : '');
-    tab = 'base'; dirty = !scenario; onBack = back; openSet.clear(); rawErr = ''; SIMRES = null;
+    tryStop(); TRY = { player: null, st: null, sig: '', seed: 1 };
+    tab = opts.tab || 'base'; dirty = !scenario; onBack = back; openSet.clear(); rawErr = ''; SIMRES = null;
     render(); window.scrollTo(0, 0);
     loadWorld();
   }

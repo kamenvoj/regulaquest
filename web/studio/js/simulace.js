@@ -61,8 +61,8 @@ window.RQSimAdmin = (function () {
       <details class="sim-more"${open ? ' open' : ''}><summary>Pravidla hodnocení a úspěšnost studentů (${rules.length})</summary>
         <ul class="sim-rules-a">${rules.map(r => { const p = rate(r); return `<li><span>${esc(r.label)}</span><span class="sim-bar"><i style="width:${p == null ? 0 : p}%"></i></span><b>${p == null ? '–' : p + ' %'}</b></li>`; }).join('')}</ul>
         <p class="fine">Procento = podíl dokončených průchodů, ve kterých student pravidlo splnil (u pravidel, která v daném průchodu platila).</p></details>
-      <div class="sim-sc-act"><a class="btn" href="${esc(reader())}/#/simulace/${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Vyzkoušet ve studentské části ↗</a>
-        <button class="btn accent" data-edit>Upravit scénář</button><button class="btn" data-copy>Duplikovat</button><button class="btn" data-dl>Stáhnout JSON</button>
+      <div class="sim-sc-act"><button class="btn accent" data-trysc>▶ Vyzkoušet</button><button class="btn accent" data-edit>Upravit scénář</button>
+        <a class="btn" href="${esc(reader())}/#/simulace/${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Studentská část ↗</a><button class="btn" data-copy>Duplikovat</button><button class="btn" data-dl>Stáhnout JSON</button>
         <button class="btn" data-reset>Vymazat výsledky</button><button class="btn danger" data-del>Smazat</button>
         <span class="fine">Upraveno ${esc(fmt(s.updated_at))}</span></div></section>`;
   }
@@ -76,6 +76,7 @@ window.RQSimAdmin = (function () {
     });
     el.querySelectorAll('[data-from]').forEach(inp => inp.onchange = () => run(rpc('rq_sim_set_group', { p_scenario_id: s.id, p_group_id: inp.dataset.from, p_visible_from: inp.value || null, p_on: true }), 'Datum uloženo.'));
     el.querySelector('[data-edit]').onclick = () => RQSimEditor.open(s, back);
+    el.querySelector('[data-trysc]').onclick = () => RQSimEditor.open(s, back, { tab: 'try' });
     el.querySelector('[data-copy]').onclick = () => RQSimEditor.open(null, back, { definition: s.definition, copy: true });
     el.querySelector('[data-dl]').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(s.definition, null, 2)], { type: 'application/json' })); a.download = s.id + '.json'; a.click(); };
     el.querySelector('[data-reset]').onclick = () => { if (confirm('Vymazat všechny průchody a výsledky tohoto scénáře? (Např. po zásadní úpravě scénáře nebo před novým semestrem.)')) run(rpc('rq_sim_reset_runs', { p_scenario_id: s.id }), 'Výsledky vymazány.'); };

@@ -760,3 +760,6 @@ body:not(.space-sim) .rail [data-space="sim"]{display:none}
 .sa-pvbar{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:4px 0 6px}
 .sa-pvbar label{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:600}
 .sa-tabs{margin-bottom:6px}
+.se-main.se-full{grid-template-columns:minmax(0,1fr)}
+.se-trynote{margin:0 0 10px}
+#seTry .sim-page{max-width:none}

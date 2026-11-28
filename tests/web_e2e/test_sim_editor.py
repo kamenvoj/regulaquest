@@ -4,7 +4,7 @@ import json, time, psycopg
 from playwright.sync_api import sync_playwright
 DSN = "host=/tmp/pg port=5544 user=postgres dbname=rqe2e"
 c = psycopg.connect(DSN, autocommit=True)
-c.execute("delete from sim_scenarios where id <> 'vigilance-infuzni-pumpa'")
+c.execute("delete from sim_scenarios where id not in ('vigilance-infuzni-pumpa', 'sprava-zp-kontrola')")
 errs = []
 with sync_playwright() as pw:
     b = pw.chromium.launch()

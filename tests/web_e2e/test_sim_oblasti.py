@@ -70,7 +70,7 @@ with sync_playwright() as pw:
     q.click('.sim-tabs button:has-text("Produkty")'); time.sleep(0.4)
     print('produkty – před vyžádáním:', q.locator('.sim-main p.muted').last.inner_text()[:90])
     q.locator('.sim-act', has_text='Zjistit, kolik pump').click(); time.sleep(0.5)
-    q.evaluate("SM.st = RQSim.advance(SM.def, SM.st, 30); simSave(); simPaint()"); time.sleep(0.6)
+    q.evaluate("SM.player.skip(30)"); time.sleep(0.6)
     q.click('.sim-tabs button:has-text("Produkty")'); time.sleep(0.4)
     print('výrobky:', q.locator('.sim-main table').first.inner_text().replace('\n', ' | ').replace('\t', ' ')[:200])
     print('dodávky celkem:', q.locator('.sim-main tr.sum').inner_text().replace('\t', ' '))
