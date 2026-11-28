@@ -33,19 +33,22 @@ window.RQSimAdmin = (function () {
   async function render() {
     const box = document.getElementById('simContent'); if (!box) return;
     if (window.RQSimEditor && RQSimEditor.isOpen()) return RQSimEditor.redraw();
-    if (!A) { box.innerHTML = '<p class="fine">Načítám…</p>'; try { await load(); } catch (e) { box.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; } }
-    box.innerHTML = `<div class="page-head"><div><div class="eyebrow">SIMULACE / EDITOR UDÁLOSTÍ</div><h1>Scénáře simulací</h1>
-      <p>Scénáře, ve kterých si studenti vyzkouší regulatorní práci v praxi. Studenti vidí jen scénáře ve stavu <b>Připraveno</b> zpřístupněné jejich skupině. Výsledky jsou jen souhrnné – bez účtů; průchody redakce se nepočítají.</p></div>
-      <div class="head-actions"><button class="btn accent" id="simNew">+ Nový scénář</button></div></div>
-      ${A.scenarios.length ? A.scenarios.map(card).join('') : '<div class="notice">Zatím žádný scénář.</div>'}`;
-    box.querySelector('#simNew').onclick = newScenario;
-    A.scenarios.forEach(s => bind(box.querySelector(`.sim-sc[data-id="${CSS.escape(s.id)}"]`), s));
+    if (!A) { box.innerHTML = '<p class="fine">Načítám…</p>'; try { await load(); await RQSimAreas.load(true); } catch (e) { box.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; } }
+    // scénáře neznámé oblasti patří do „Obecné“
+    const known = new Set(RQSimAreas.list().map(a => a.id)), areaOf = s => known.has(s.module) ? s.module : (known.has('obecne') ? 'obecne' : s.module);
+    const scs = A.scenarios.map(s => ({ ...s, module: areaOf(s) })), mine = scs.filter(s => s.module === RQSimAreas.sel()), sub = RQSimAreas.sub();
+    box.innerHTML = RQSimAreas.head(scs) + (sub === 'sc' ? `<p class="fine">Studenti vidí jen scénáře ve stavu <b>Připraveno</b> zpřístupněné jejich skupině. Výsledky jsou jen souhrnné – bez účtů; průchody redakce se nepočítají.</p>
+      ${mine.length ? mine.map(card).join('') : '<div class="notice">V této oblasti zatím není žádný scénář.</div>'}` : '<div id="saBody"><p class="fine">Načítám…</p></div>');
+    RQSimAreas.bindHead(box, render);
+    if (sub === 'sc') { box.querySelector('#simNew').onclick = newScenario; mine.forEach(s => bind(box.querySelector(`.sim-sc[data-id="${CSS.escape(s.id)}"]`), A.scenarios.find(x => x.id === s.id))); }
+    else if (sub === 'env') RQSimAreas.envPage(box, render);
+    else RQSimAreas.previewPage(box, scs);
   }
   function card(s) {
     const st = s.stats || {}, d = s.definition || {}, rules = d.rules || [], open = openId === s.id;
     const rate = r => { const x = (st.rules || {})[r.id]; return x && x.n ? Math.round(x.ok / x.n * 100) : null; };
     return `<section class="card sim-sc" data-id="${esc(s.id)}">
-      <div class="sim-sc-head"><div><div class="eyebrow">${esc(MOD[s.module] || s.module)}</div><h2>${esc(s.title)}</h2><p class="fine">${esc(s.summary || '')}</p>
+      <div class="sim-sc-head"><div><div class="eyebrow">${esc(RQSimAreas.area(s.module)?.title || MOD[s.module] || s.module)}</div><h2>${esc(s.title)}</h2><p class="fine">${esc(s.summary || '')}</p>
         <p class="fine">${(d.time?.mode || 'step') === 'live' ? `Běžící čas: 1 minuta = ${d.time.rate} h simulovaného času${d.time.prep_minutes ? ` · příprava ${d.time.prep_minutes} min` : ''} · ${d.time.pause_when_closed === false ? 'hodiny běží i při zavřeném okně' : 'při zavřeném okně se hodiny zastaví'}` : 'Tahový režim – čas se posouvá jen kroky studenta'}${d.max_day ? ` · konec nejpozději ${d.max_day}. den` : ''}</p></div>
         <div class="sim-sc-st"><span class="badge ${s.status === 'ready' ? 'b-ok' : 'b-draft'}">${s.status === 'ready' ? 'Připraveno' : 'Koncept'}</span>
         <button class="btn tiny" data-status>${s.status === 'ready' ? 'Vrátit do konceptu' : 'Označit jako připravené'}</button></div></div>
@@ -84,7 +87,7 @@ window.RQSimAdmin = (function () {
     document.getElementById('simEd')?.remove();
     const box = document.createElement('div'); box.id = 'simEd'; box.className = 'sim-overlay';
     box.innerHTML = `<div class="sim-modal" style="width:min(560px,100%)"><h2>Nový scénář</h2>
-      <label class="form-field"><span>Oblast (balíček šablon)</span><select class="select" id="snMod">${Object.entries(MOD).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}<option value="obecne">Obecná simulace</option></select></label>
+      <label class="form-field"><span>Oblast</span><select class="select" id="snMod">${RQSimAreas.list().map(a => `<option value="${esc(a.id)}"${a.id === RQSimAreas.sel() ? ' selected' : ''}>${esc(a.title)}</option>`).join('')}</select></label>
       <div class="modal-actions" style="justify-content:flex-start"><button class="btn accent" data-blank>Začít prázdný scénář</button><button class="btn" data-json>Nahrát / vložit JSON…</button><button class="btn" data-x>Zrušit</button></div></div>`;
     document.body.appendChild(box);
     box.querySelector('[data-x]').onclick = () => box.remove();

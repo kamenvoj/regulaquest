@@ -1,5 +1,21 @@
 # Změny
 
+## 0.43.0 – 2026-11-28 · Oblasti simulací a jejich prostředí
+- **Oblasti** (Vigilance, Správa ZP, Obecné, lze přidávat): ve Studiu záložky oblastí na stránce „Oblasti a scénáře“
+  s podzáložkami **Scénáře**, **Prostředí pro studenty** a **Náhled pro studenta**; ve studentské části záložky oblastí
+  v seznamu simulací (jen oblasti se zpřístupněným scénářem).
+- **Prostředí oblasti**: záložky (Přehled, Události, Deník, Odeslané, Dokumentace, Evidence ZP, Adresář, Spis, Text),
+  role studenta a organizace v hlavičce, název sloupce úkonů, druhy událostí (štítky), pruh posledních záznamů.
+  Scénáře oblasti prostředí dědí (záložka Pohled studenta: „Prostředí oblasti“ / „Vlastní rozvržení“) a doplní obsah
+  (údaje ve spisu, čí evidence se ukáže, texty).
+- Nové záložky pro studenty: **Přehled** (nové události, co probíhá, fáze, volitelně lhůty), **Události** se štítky
+  a filtrem, **Deník** (vše s časy: přijaté zprávy, úkony, určení, fáze; proklik na zprávu či dokument), **Odeslané**
+  (obsah odeslaných formulářů a zadání), **Dokumentace** (podklady).
+- **Náhled pro studenta** ve Studiu – u oblasti i v editoru scénáře (i s neuloženými změnami); stejný kód jako
+  studentská část, volba ukázky obsazení rolí a stavu po N dnech.
+- Vzhled simulace pro studenty je ve společném souboru (sdilene/sim-pohled.css, sim-pohled.js).
+- Migrace 32_simulace_oblasti.sql.
+
 ## 0.42.0 – 2026-11-28 · Pohled studenta podle scénáře
 - Editor událostí, nová záložka **Pohled studenta**: panely, které student vidí jako záložky (Pošta, Spis, Evidence ZP
   subjektu, Adresář subjektů, Text / podklady) – pro každý druh simulace jiné rozvržení; hotová rozvržení

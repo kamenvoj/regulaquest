@@ -39,6 +39,7 @@ with sync_playwright() as pw:
     p.goto('http://127.0.0.1:8765/studio/'); p.fill('#rqUser', 'vojta'); p.fill('#rqPass', 'Heslo12345AB'); p.click('button[type=submit]')
     p.wait_for_selector('#page-home'); time.sleep(0.8)
     p.click('#spaces [data-space=sim]'); time.sleep(1)
+    p.click('.sa-tabs [data-area="obecne"]'); time.sleep(0.6)
     p.locator('.sim-sc', has_text='Test – měřidlo').locator('[data-edit]').click(); time.sleep(1.2)
     p.click('.se-tabs [data-tab=roles]'); time.sleep(0.6)
     print('role:', [t.split('\n')[0] for t in p.locator('.se-body details.se-card summary').all_inner_texts()])

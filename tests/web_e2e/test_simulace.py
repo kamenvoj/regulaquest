@@ -43,8 +43,9 @@ with sync_playwright() as pw:
     r.click('#spaces [data-space=sim]'); time.sleep(0.6)
     print('seznam:', r.locator('.sim-card h2').all_inner_texts(), '| Dokumenty v menu skryté:', not r.locator('.navb[data-nav=docs]').is_visible())
     r.click('.sim-card .btn'); time.sleep(0.6); r.click('#simStart'); time.sleep(0.8)
-    print('příprava:', r.locator('.sim-prep').inner_text().replace('\n', ' ')[:70], '| akce zamčené:', r.locator('.sim-act:not([disabled])').count() == 0, '| podklady:', r.locator('.sim-inbox li').count())
+    print('příprava:', r.locator('.sim-prep').inner_text().replace('\n', ' ')[:70], '| akce zamčené:', r.locator('.sim-act:not([disabled])').count() == 0, '| podklady:', (r.click('.sim-tabs button:has-text("Dokumentace")'), time.sleep(0.3), r.locator('.sim-inbox li').count())[2])
     r.click('#simBegin'); time.sleep(0.6)
+    r.click('.sim-tabs button:has-text("Události")'); time.sleep(0.3)
     print('krize – hodiny:', r.locator('#simClock').inner_text(), '| pošta:', r.locator('.sim-inbox li').count())
     adv = lambda h: (r.evaluate(f"SM.st = RQSim.advance(SM.def, SM.st, {h}); simSave(); simPaint()"), time.sleep(0.3))   # zrychlení času v testu
     act(r, 'Vyžádat si podrobnosti'); act(r, 'Vyžádat vrácení'); act(r, 'Zjistit, kolik pump')
@@ -56,6 +57,7 @@ with sync_playwright() as pw:
     r.screenshot(path='/tmp/s2-play.png')
     adv(26); act(r, 'Prověřit podobné'); adv(50)
     r.reload(); r.wait_for_selector('#simClock'); time.sleep(0.8)
+    r.click('.sim-tabs button:has-text("Události")'); time.sleep(0.3)
     print('po obnovení stránky pokračuje:', r.locator('#simClock').inner_text(), '| pošta:', r.locator('.sim-inbox li').count())
     act(r, 'Technická analýza'); act(r, 'Zahájit bezpečnostní', ['sw', 'v23', 'before']); adv(50)
     act(r, 'Připravit bezpečnostní upozornění', ['ident', 'problem', 'now', 'plan', 'forward', 'contact']); adv(30)

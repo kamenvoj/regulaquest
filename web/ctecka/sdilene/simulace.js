@@ -254,7 +254,7 @@
     });
     ((def.ui && def.ui.panels) || []).forEach((p, i) => {
       const w = `Panel „${p.label || p.type}“`;
-      if (!['mail', 'spis', 'evidence', 'directory', 'ind', 'log', 'text'].includes(p.type)) err.push(`${w}: neznámý typ.`);
+      if (!['mail', 'spis', 'evidence', 'directory', 'ind', 'log', 'text', 'dashboard', 'journal', 'sent', 'docs'].includes(p.type)) err.push(`${w}: neznámý typ.`);
       (p.roles || []).forEach(r => { if (!roles.has(r.role)) err.push(`${w}: neznámá role „${r.role}“.`); (r.fields || []).forEach(f => { if (!['visible', 'request', 'student'].includes(f.mode)) err.push(`${w}: údaj ${r.role}.${f.id} má neznámý režim.`); }); });
       if (p.type === 'evidence' && p.role && !roles.has(p.role)) err.push(`${w}: neznámá role „${p.role}“.`);
     });
@@ -274,7 +274,7 @@
   }
 
   // ---------- pomocné ----------
-  function deliver(def, st, ids) { (ids || []).forEach(id => { const m = def.messages?.[id]; if (m) { st.inbox.push({ id, t: st.t, read: false }); st.log.push({ t: st.t, kind: 'msg', text: (m.from ? m.from + ': ' : '') + m.subject }); } }); }
+  function deliver(def, st, ids) { (ids || []).forEach(id => { const m = def.messages?.[id]; if (m) { st.inbox.push({ id, t: st.t, read: false }); st.log.push({ t: st.t, kind: 'msg', ref: id, text: (m.from ? m.from + ': ' : '') + m.subject }); } }); }
   function setVars(st, set) { Object.entries(set || {}).forEach(([k, v]) => { if (v && !st.vars[k]) st.vars['t:' + k] = st.t; st.vars[k] = v; }); }
   // změna číselných ukazatelů: {rozpocet: -50000, pacienti: 3}
   function addVars(st, add) { Object.entries(add || {}).forEach(([k, v]) => { st.vars[k] = Math.round(((Number(st.vars[k]) || 0) + Number(v || 0)) * 1000) / 1000; }); }
@@ -388,6 +388,7 @@
     }
     if (a.form) (a.form.fields || []).forEach(f => { st.vars[`form.${a.id}.${f.id}`] = payload?.form?.[f.id] ?? (f.type === 'checks' ? [] : ''); });
     if (a.pick) { const v = payload?.pick; if (!v) throw new Error('Vyberte subjekt.'); st.vars[a.pick.var || a.id] = v; text += ': ' + (sname(W(), v) || v); }
+    if (a.form || a.pick) (st.sent = st.sent || []).push({ id: a.id, t: st.t, payload: payload || null });   // odeslané dokumenty (záložka Odeslané)
     st.started[a.id] = st.started[a.id] ?? st.t;
     const dur = (a.days || 0) * H;
     if (live(def) && dur > 0) {

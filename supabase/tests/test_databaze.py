@@ -862,5 +862,17 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual([x['name'] for x in w['subjects'] if x['id'] == 's-lipovec'], ['Krajská nemocnice Lipovec'])   # snímek se nemění
         self.assertIsNone(self.sql("select world from sim_runs where scenario_id = %s", plain) or None)
 
+    def test_sim_areas(self):
+        self.as_user(STUDENT)
+        self.assertEqual([a['id'] for a in self.call('rq_sim_areas')], ['vigilance', 'sprava-zp', 'obecne'])
+        self.fails('', 'rq_sim_area_save', 'x', {'title': 'X'})
+        self.as_user(ADMIN)
+        self.call('rq_sim_area_save', 'verejne-zakazky', {'title': 'Veřejné zakázky', 'environment': {'panels': [{'id': 'p', 'type': 'dashboard'}]}})
+        self.fails('jen malá písmena', 'rq_sim_area_save', 'Špatné id', {})
+        self.fails('má scénáře', 'rq_sim_area_delete', 'vigilance')
+        self.call('rq_sim_area_delete', 'verejne-zakazky')
+        sc = self.call('rq_sim_scenario', 'vigilance-infuzni-pumpa')
+        self.assertEqual(sc['area']['id'], 'vigilance'); self.assertEqual(sc['area']['environment']['org_role'], 'vyrobce')
+
 if __name__ == '__main__':
     unittest.main()
