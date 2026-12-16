@@ -37,6 +37,7 @@ python3 tests/web_e2e/test_sim_doplnky.py # náhodné hodnoty, uzamčení akce, 
 python3 tests/web_e2e/test_sim_ochrana.py # záznam přístupů, neviditelné označení kopie, dohledání úniku ve Studiu
 ```
 
+`test_import_cz.py` vytvoří testovací DOCX českého zákona (python-docx), naimportuje ho a pak nové znění (změněný § 3, vložený § 4a); kontroluje strukturu, poznámky, tabulku přílohy, verzi a stav ověření.
 `test_import.py` naimportuje celé MDR (soubor `podklady/MDR_CS_20260719.html`, v gitu není) a pak upravenou kopii
 `/tmp/MDR_CS_upraveno.html` (změněný čl. 1, chybějící čl. 123) jako nové znění.
 Převod HTML v prohlížeči dává pro MDR CS i EN stejné části a texty jako původní Python import (684 částí).

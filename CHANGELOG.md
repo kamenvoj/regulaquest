@@ -1,5 +1,15 @@
 # Změny
 
+## 0.54.0 – 2026-12-16 · Import českých předpisů
+- **Import dokumentu** ve Studiu přijímá i **DOCX z e-Sbírky** (a prostý text TXT). Rozpozná části, hlavy, díly
+  a oddíly (jako nadřazené části), paragrafy včetně vložených (§ 5a) a skupinových nadpisů, odstavce (1), (2)…,
+  písmena a body, přílohy s tabulkami, poznámky pod čarou (připojí se k paragrafu, který na ně odkazuje)
+  a závěrečné údaje (podpisy, články novel). Z úvodu převezme číslo předpisu a datum účinnosti znění
+  (verze dokumentu „Znění účinné od …“ a odkaz do e-Sbírky).
+- Kontrola úplnosti: každý odstavec zdroje musí skončit v některé části, jinak je import zablokován.
+- Import nového znění funguje stejně jako u EUR-Lexu: nezměněné části zůstanou ověřené, změněné se vrátí k ověření,
+  chybějící se archivují. Bez migrace databáze.
+
 ## 0.53.0 – 2026-12-16 · Technické normy jako výtahy
 - Dokument druhu **Technická norma** má v dialogu Upravit údaje sekci **Údaje o normě**: označení, české vydání,
   stav, harmonizace k předpisům (předpis, prováděcí rozhodnutí, od kdy), kde ji najít, a vlastními slovy: o čem je,

@@ -810,9 +810,9 @@ function dialogImport(){
  const d=$('#modal'),f=$('#modalContent');let prepared=null;
  f.onsubmit=e=>e.preventDefault();
  f.innerHTML=`<h2>Import dokumentu</h2>
- <p><strong>Předpisy z EUR-Lexu:</strong> otevřete konsolidované znění ve formátu HTML a uložte stránku (Ctrl+S, „Webová stránka, pouze HTML“).<br><strong>Metodiky (MDCG apod.):</strong> vyberte originální PDF. Kapitoly se rozpoznají podle obsahu dokumentu, tabulky se převedou, schémata se uloží jako obrázek stránky.</p>
+ <p><strong>Předpisy z EUR-Lexu:</strong> otevřete konsolidované znění ve formátu HTML a uložte stránku (Ctrl+S, „Webová stránka, pouze HTML“).<br><strong>České předpisy:</strong> v e-Sbírce otevřete aktuální znění a stáhněte ho jako DOCX.<br><strong>Metodiky (MDCG apod.):</strong> vyberte originální PDF. Kapitoly se rozpoznají podle obsahu dokumentu, tabulky se převedou, schémata se uloží jako obrázek stránky.</p>
  ${select('Dokument ve Studiu','doc',db.documents.map(x=>[x.id,documentLabel(x)]),getDoc(activeDocId)?activeDocId:db.documents[0].id)}
- <label class="form-field"><span>Soubor HTML nebo PDF</span><input class="input" id="impFile" type="file" accept=".html,.htm,.pdf,text/html,application/pdf"></label>
+ <label class="form-field"><span>Soubor HTML, DOCX nebo PDF</span><input class="input" id="impFile" type="file" accept=".html,.htm,.pdf,.docx,.txt,text/html,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"></label>
  <div id="impReport" class="import-report" role="status">Vyberte soubor a stiskněte „Zkontrolovat“.</div>
  <div class="modal-actions"><button class="btn" type="button" id="impClose">Zavřít</button><button class="btn" type="button" id="impCheck">Zkontrolovat</button><button class="btn accent" type="button" id="impGo" disabled>Importovat</button></div>`;
  const docSel=f.querySelector('[name=doc]'),file=f.querySelector('#impFile'),rep=f.querySelector('#impReport'),go=f.querySelector('#impGo'),check=f.querySelector('#impCheck');
@@ -820,11 +820,15 @@ function dialogImport(){
  docSel.onchange=reset;file.onchange=reset;f.querySelector('#impClose').onclick=()=>d.close();
  check.onclick=async()=>{
   try{
-   const fl=file.files[0];if(!fl)throw Error('Vyberte soubor HTML.');
+   const fl=file.files[0];if(!fl)throw Error('Vyberte soubor.');
    check.disabled=true;rep.textContent='Čtu a kontroluji soubor…';
    const doc=getDoc(docSel.value),buffer=await fl.arrayBuffer(),isPdf=/\.pdf$/i.test(fl.name)||fl.type==='application/pdf';
+   const isDocx=/\.docx$/i.test(fl.name),isTxt=/\.txt$/i.test(fl.name);
    let p;
-   if(isPdf){
+   if(isDocx||isTxt){
+    p=isDocx?await RQCz.parseDocx(buffer,doc.id,fl.name):RQCz.parseText(new TextDecoder('utf-8').decode(buffer),doc.id,fl.name);
+    if(doc.language!=='cs')p.errors.unshift('České předpisy se importují do dokumentu v češtině (dokument je '+doc.language.toUpperCase()+').');
+   }else if(isPdf){
     const sha=await RQImport.sha256(buffer);
     p=await RQPdf.parsePdf(buffer,doc.id,fl.name,t=>{rep.textContent=t});
     p.id={celex:'',language:doc.language,date:'',dateText:'',pdf:true,sha};p.amendments={};p.unitMarks={};
@@ -837,12 +841,14 @@ function dialogImport(){
    const mode=existing.some(u=>/-(art|annex|rule|sec)-|-front$/.test(u.id))?'update':'new';
    const diff=RQImport.compare(p.units,existing);
    const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'],[yy,mm,dd]=(p.id.date||'--').split('-');
-   const versionText=!p.id.dateText?'':p.id.language==='en'?`Consolidated text of ${Number(dd)} ${MONTHS[Number(mm)-1]} ${yy}`:`Konsolidované znění k ${p.id.dateText}`;
-   const url=p.id.celex&&p.id.date?`https://eur-lex.europa.eu/legal-content/${p.id.language.toUpperCase()}/TXT/?uri=CELEX:${p.id.celex}-${p.id.date.replace(/-/g,'')}`:'';
+   const versionText=p.id.cz?p.id.versionText:!p.id.dateText?'':p.id.language==='en'?`Consolidated text of ${Number(dd)} ${MONTHS[Number(mm)-1]} ${yy}`:`Konsolidované znění k ${p.id.dateText}`;
+   const url=p.id.cz?p.id.url:p.id.celex&&p.id.date?`https://eur-lex.europa.eu/legal-content/${p.id.language.toUpperCase()}/TXT/?uri=CELEX:${p.id.celex}-${p.id.date.replace(/-/g,'')}`:'';
    const list=(arr,n=25)=>arr.length?`<ul class="imp-list">${arr.slice(0,n).map(u=>`<li>${esc(u.kind==='paragraph'?u.locator:u.label)}${u.heading?' – '+esc(u.heading.slice(0,70)):''}</li>`).join('')}${arr.length>n?`<li>… a dalších ${arr.length-n}</li>`:''}</ul>`:'';
    prepared={p,doc,buffer,file:fl,mode,diff,versionText,url};
    rep.innerHTML=`<div class="import-results">
-    ${p.id.pdf?`<strong>PDF · ${p.info.pages} stran</strong>
+    ${p.id.cz?`<strong>${esc(p.id.number||'Český předpis')}${versionText?' · '+esc(versionText):''}</strong>
+    <p>Nalezeno: ${p.info.sections} paragrafů${p.info.inserted.length?' (vložené '+esc(p.info.inserted.slice(0,12).join(', '))+(p.info.inserted.length>12?'…':'')+')':''}, ${p.info.paragraphs} odstavců, ${p.info.annexes} příloh, ${p.info.structures} částí/hlav/dílů/oddílů, ${p.info.notes} poznámek pod čarou, ${p.info.tables} tabulek. Kontrola úplnosti textu: ${p.errors.some(e=>e.startsWith('Ztráta'))?'<b>neprošla</b>':'v pořádku'}.</p>`:
+    p.id.pdf?`<strong>PDF · ${p.info.pages} stran</strong>
     <p>Nalezeno: ${p.info.toc} položek obsahu → ${p.info.sections} kapitol${p.info.rules?', '+p.info.rules+' pravidel':''}, ${p.info.tables} tabulek, ${p.info.figures} schémat (uloží se jako obrázek stránky).</p>`:
     `<strong>${esc(p.id.celex||'Neznámý CELEX')} · ${esc(p.id.language.toUpperCase())}${versionText?' · '+esc(versionText):''}</strong>
     <p>Nalezeno: ${p.info.articles} článků${p.info.inserted.length?' (vložené '+esc(p.info.inserted.join(', '))+')':''}, ${p.info.paragraphs} odstavců, ${p.info.annexes} příloh${p.info.rules?', '+p.info.rules+' klasifikačních pravidel':''}, ${Object.keys(p.amendments).length} pozměňujících aktů a oprav. Kontrola úplnosti textu: ${p.errors.some(e=>e.startsWith('Ztráta'))?'<b>neprošla</b>':'v pořádku'}.</p>`}
@@ -868,8 +874,9 @@ function dialogImport(){
   go.disabled=check.disabled=true;
   try{
    rep.textContent='Ukládám originál…';
-   const sha=await RQImport.sha256(buffer),mime=p.id.pdf?'application/pdf':'text/html';
-   const path=p.id.pdf?`${doc.id}/${sha.slice(0,12)}.pdf`:`${doc.id}/${p.id.date||'bez-data'}-${sha.slice(0,12)}.html`;
+   const sha=await RQImport.sha256(buffer),ext=p.id.pdf?'pdf':p.id.cz?(p.id.format==='text'?'txt':'docx'):'html';
+   const mime={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',txt:'text/plain',html:'text/html'}[ext];
+   const path=p.id.pdf?`${doc.id}/${sha.slice(0,12)}.pdf`:`${doc.id}/${p.id.date||'bez-data'}-${sha.slice(0,12)}.${ext}`;
    const up=await RQ.client.storage.from('originals').upload(path,new Blob([buffer],{type:mime}),{contentType:mime,upsert:false});
    if(up.error&&!/exist|duplicate/i.test(up.error.message))throw Error('Originál se nepodařilo uložit: '+up.error.message);
    if(p.id.pdf){   // schémata: obrázek stránky do úložiště figures
@@ -889,7 +896,7 @@ function dialogImport(){
     for(const k in counts)counts[k]+=r[k]||0;
    }
    rep.textContent='Dokončuji…';
-   const fin=await rpc('rq_import_finish',{p_document_id:doc.id,p_ids:units.map(u=>u.id),p_meta:{mode,filename:fl.name,sha256:sha,format:p.id.pdf?'pdf':'eurlex-html',
+   const fin=await rpc('rq_import_finish',{p_document_id:doc.id,p_ids:units.map(u=>u.id),p_meta:{mode,filename:fl.name,sha256:sha,format:p.id.pdf?'pdf':p.id.cz?p.id.format:'eurlex-html',
      storage_path:path,mime,amendments:p.amendments,counts,warnings:p.warnings,reason:versionText?'Nové znění: '+versionText:'Nové znění předpisu'}});
    if(setVersion)await rpc('rq_update_document',{p_id:doc.id,p:{version:versionText,url}});
    d.close();await refresh();
