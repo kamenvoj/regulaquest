@@ -880,6 +880,39 @@ class DatabaseTest(unittest.TestCase):
         self.as_user(ADMIN); self.call('rq_sim_exercise_save', ex, {'practice': False})
         self.as_user(STUDENT); self.assertNotIn(sid, [x['id'] for x in self.call('rq_sim_list')])
 
+    def test_sim_teams(self):
+        self.as_user(ADMIN)
+        sid = self.call('rq_sim_save_scenario', None, {'definition': {'title': 'Týmový', 'module': 'vigilance', 'actions': [{'id': 'a', 'label': 'A'}]}})
+        self.call('rq_sim_save_scenario', sid, {'status': 'ready'})
+        ex = str(self.call('rq_sim_exercise_save', None, {'title': 'Týmové', 'scenarios': [sid], 'mode': 'team', 'attempts': 1}))
+        t1 = self.call('rq_sim_term_save', None, {'exercise_id': ex, 'group_id': str(self.group), 'opens_at': '2000-01-01T00:00:00Z', 'closes_at': '2999-01-01T00:00:00Z'})
+        self.as_user(STUDENT)
+        self.assertIsNone(self.call('rq_sim_team_mine'))
+        self.fails('neběží', 'rq_sim_save_run', sid, None, {'t': 0}, None, t1)        # bez týmu nejde
+        tm = self.call('rq_sim_team_create')
+        self.assertTrue(tm['name'].startswith('Tým ')); self.assertEqual([m['username'] for m in tm['members']], ['rq-aaa111'])
+        run = str(self.call('rq_sim_save_run', sid, None, {'t': 0}, None, t1))
+        self.as_user(STUDENT2)
+        self.fails('neplatí', 'rq_sim_team_join', 'XXXXXX')
+        self.assertEqual(len(self.call('rq_sim_team_join', tm['code'].lower())['members']), 2)
+        sc = self.call('rq_sim_scenario', sid, t1)
+        self.assertEqual((sc['run']['id'], sc['run']['driving'], sc['term']['used']), (run, False, 1))   # společný průchod, řídí první člen
+        self.fails('Řízení', 'rq_sim_save_run', sid, run, {'t': 5}, None, t1)
+        self.assertEqual(self.call('rq_sim_run_watch', run)['driver'], 'rq-aaa111')
+        self.call('rq_sim_take_control', run)
+        self.call('rq_sim_save_run', sid, run, {'t': 6}, {'pct': 90, 'outcome': 'OK', 'ok': [], 'bad': []}, t1)
+        self.fails('pokusy', 'rq_sim_save_run', sid, None, {'t': 0}, None, t1)         # 1 pokus pro tým
+        self.as_user(STUDENT)
+        self.assertEqual(self.call('rq_sim_run', run)['result']['pct'], 90)
+        self.assertEqual(len([e for e in self.call('rq_sim_exercises') if e['id'] == ex][0]['runs']), 1)
+        self.as_user(ADMIN)
+        res = {r['username']: r for r in self.call('rq_sim_exercise_results', ex)['rows']}
+        self.assertEqual((len(res['rq-aaa111']['runs']), len(res['rq-bbb222']['runs']), res['rq-aaa111']['team']), (1, 1, tm['name']))
+        teams = self.call('rq_sim_teams_admin', str(self.group)); self.assertEqual(len(teams), 1)
+        self.con.execute("select rq_sim_team_admin('move', null, %s::uuid, null)", (STUDENT2,))
+        self.assertEqual(len(self.call('rq_sim_teams_admin', str(self.group))[0]['members']), 1)
+        self.as_user(STUDENT); self.call('rq_sim_team_leave'); self.assertIsNone(self.call('rq_sim_team_mine'))
+
     def test_simulations(self):
         self.as_user(ADMIN)
         adm = self.call('rq_sim_admin')

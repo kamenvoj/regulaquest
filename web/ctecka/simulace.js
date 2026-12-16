@@ -1,7 +1,7 @@
 /* RegulaQuest – Simulace ve studentské části: seznam, průchod scénářem, rozbor.
    Jádro výpočtu je společné se Studiem (sdilene/simulace.js). Průchod se ukládá k účtu, aby šel přerušit a dokončit;
    průchod si nese kopii scénáře, ve které začal. Běžící hodiny tikají v prohlížeči a stav se průběžně ukládá. */
-const SM = { ex: [], term: null, tid: null, areas: [], areaSel: null, area: null, list: [], sid: null, def: null, title: '', status: '', run: null, st: null, save: Promise.resolve(), player: null };
+const SM = { ex: [], team: null, term: null, tid: null, areas: [], areaSel: null, area: null, list: [], sid: null, def: null, title: '', status: '', run: null, st: null, save: Promise.resolve(), player: null };
 const SIM_MODULES = { vigilance: 'Vigilance – nežádoucí příhody' };
 const simAdmin = () => !!(RQ && RQ.me && RQ.me.isAdmin);
 
@@ -10,6 +10,7 @@ async function loadSims(){
   try { const { data, error } = await RQ.client.rpc('rq_sim_list'); if (!error && Array.isArray(data)) SM.list = data; } catch {}
   try { const { data, error } = await RQ.client.rpc('rq_sim_areas'); if (!error && Array.isArray(data)) SM.areas = data; } catch {}
   try { const { data, error } = await RQ.client.rpc('rq_sim_exercises'); if (!error && Array.isArray(data)) SM.ex = data; } catch {}
+  try { const { data, error } = await RQ.client.rpc('rq_sim_team_mine'); if (!error) SM.team = data || null; } catch {}
   const sp = $('#spaces'); if (sp) sp.hidden = !SM.list.length && !SM.ex.length;
 }
 function simSpace(){ return (S.view || '').startsWith('sim'); }
@@ -66,6 +67,13 @@ function renderSimList(){
         ${done.length ? `<span class="muted">Dokončeno ${done.length}× · naposledy <a href="#/simulace/${encodeURIComponent(s.id)}/rozbor/${done[0].id}">${done[0].result.pct} % – ${esc(done[0].result.outcome || '')}</a></span>` : ''}</div></article>`; }).join('')}</div>`
       : SM.ex.length ? '' : '<p class="muted">Zatím vám není zpřístupněná žádná simulace.</p>'}</div>`;
   box.querySelectorAll('[data-area]').forEach(a => a.onclick = e => { e.preventDefault(); SM.areaSel = a.dataset.area; renderSimList(); });
+  const tb = box.querySelector('#simTeam');
+  if (tb){
+    const run = async (fn, args, msg) => { const { error } = await RQ.client.rpc(fn, args || {}); if (error) { toast(error.message); return; } toast(msg); await loadSims(); renderSimList(); };
+    tb.querySelector('[data-tnew]')?.addEventListener('click', () => run('rq_sim_team_create', {}, 'Tým je založený – kód pošlete spolužákům.'));
+    tb.querySelector('[data-tleave]')?.addEventListener('click', () => { if (confirm('Opustit tým? Rozpracované týmové pokusy zůstanou týmu.')) run('rq_sim_team_leave', {}, 'Tým jste opustili.'); });
+    const f = tb.querySelector('[data-tjoin]'); if (f) f.onsubmit = e => { e.preventDefault(); const c = f.querySelector('input').value.trim(); if (c) run('rq_sim_team_join', { p_code: c }, 'Jste v týmu.'); };
+  }
   const jf = box.querySelector('#simJoin');
   if (jf) jf.onsubmit = async e => {
     e.preventDefault(); const code = jf.querySelector('input').value.trim(); if (!code) return;
@@ -82,15 +90,21 @@ function simExHtml(){
   const join = `<form id="simJoin" class="sim-join"><label>Jste dnes na jiné paralelce? Kód termínu: <input class="input" maxlength="8" autocomplete="off" placeholder="např. K7M2QX"></label><button class="btn" type="submit">Připojit</button></form>`;
   if (!L.length) return SM.list.length ? `<details class="sim-joinbox"><summary class="muted">Mám kód termínu cvičení</summary>${join}</details>` : join;
   const ST = { upcoming: 'Brzy', open: 'Probíhá', closed: 'Skončilo' };
-  return `<h2 class="sim-h2">Cvičení</h2><div class="sim-cards">${L.map(x => {
+  const tm = SM.team, needTeam = L.some(x => x.mode === 'team');
+  const teamBox = !needTeam && !tm ? '' : `<div class="sim-team" id="simTeam">${tm
+      ? `<span>Váš tým: <b>${esc(tm.name)}</b> · kód pro přidání <span class="code">${esc(tm.code)}</span></span><span class="muted">Členové: ${tm.members.map(m => esc(m.username) + (m.me ? ' (vy)' : '')).join(', ')}</span><button class="btn" type="button" data-tleave>Opustit tým</button>`
+      : `<span><b>Týmová cvičení:</b> nejdřív založte tým, nebo se přidejte kódem, který vám dá spolužák.</span><button class="btn acc" type="button" data-tnew>Založit tým</button>
+         <form data-tjoin class="sim-join"><input class="input" maxlength="8" placeholder="kód týmu" autocomplete="off"><button class="btn" type="submit">Přidat se</button></form>`}</div>`;
+  return `<h2 class="sim-h2">Cvičení</h2>${teamBox}<div class="sim-cards">${L.map(x => {
     const used = x.runs.length, open = x.runs.find(r => !r.finished_at), left = x.attempts ? Math.max(0, x.attempts - used) : null;
     const done = x.runs.filter(r => r.finished_at);
     const best = done.filter(r => r.result && r.result.pct != null).map(r => r.result.pct);
     const score = best.length ? (x.score === 'last' ? best[best.length - 1] : Math.max(...best)) : null;
-    const canStart = x.state === 'open' && (open || left == null || left > 0);
+    const noTeam = x.mode === 'team' && !SM.team;
+    const canStart = x.state === 'open' && !noTeam && (open || left == null || left > 0);
     const btns = x.state !== 'open' ? '' : x.scenarios.map(s => { const o = x.runs.find(r => !r.finished_at && r.scenario_id === s.id);
       return canStart && (!open || o) ? `<a class="btn acc" href="#/simulace/${encodeURIComponent(s.id)}/cviceni/${x.term}">${o ? 'Pokračovat' : used ? 'Další pokus' : 'Začít'}${x.scenarios.length > 1 ? ': ' + esc(s.title) : ''}</a>` : ''; }).join(' ');
-    return `<article class="sim-card sim-ex ${esc(x.state)}"><div class="kind">Cvičení · ${ST[x.state]}${x.live ? ' · na hodině' : ''}${x.guest ? ' · host' : ''}</div>
+    return `<article class="sim-card sim-ex ${esc(x.state)}"><div class="kind">Cvičení · ${ST[x.state]}${x.live ? ' · na hodině' : ''}${x.mode === 'team' ? ' · v týmu' : ''}${x.guest ? ' · host' : ''}</div>
       <h2>${esc(x.title)}</h2>${x.note ? `<p>${esc(x.note)}</p>` : ''}
       <div class="muted">${x.label ? esc(x.label) + ' · ' : ''}${simWhen(x.opens_at)} – ${simWhen(x.closes_at)}</div>
       ${x.scenarios.length === 1 ? `<p><b>${esc(x.scenarios[0].title)}</b>${x.scenarios[0].minutes ? ` <span class="muted">· asi ${x.scenarios[0].minutes} minut</span>` : ''}</p>` : `<p class="muted">${x.assign === 'choice' ? 'Vyberte si jeden ze scénářů.' : ''}</p>`}
@@ -98,7 +112,7 @@ function simExHtml(){
       ${done.length ? `<div class="sim-ex-res">${x.results_visible
           ? `Výsledek: <b>${score != null ? score + ' %' : '—'}</b> ${done.map(r => `<a href="#/simulace/${encodeURIComponent(r.scenario_id)}/cviceni/${x.term}/rozbor/${r.id}">${r.attempt}. pokus${r.result && r.result.pct != null ? ' – ' + r.result.pct + ' %' : ''}</a>`).join(' · ')}`
           : `Odevzdáno ${done.length}×. ${x.results === 'close' ? 'Výsledky uvidíte po skončení termínu.' : 'Výsledky uvidíte, až je vyučující zveřejní.'}`}</div>` : ''}
-      <div class="sim-card-act">${btns}${x.state === 'open' && !canStart ? '<span class="muted">Pokusy jsou vyčerpané.</span>' : ''}${x.state === 'closed' && x.practice ? '<span class="muted">Scénář najdete v Procvičování.</span>' : ''}</div></article>`; }).join('')}</div>
+      <div class="sim-card-act">${btns}${x.state === 'open' && noTeam ? '<span class="muted">Pracuje se v týmu – založte tým nebo se přidejte.</span>' : x.state === 'open' && !canStart ? '<span class="muted">Pokusy jsou vyčerpané.</span>' : ''}${x.state === 'closed' && x.practice ? '<span class="muted">Scénář najdete v Procvičování.</span>' : ''}</div></article>`; }).join('')}</div>
     <details class="sim-joinbox"><summary class="muted">Mám kód termínu jiné paralelky</summary>${join}</details>`;
 }
 
@@ -109,6 +123,7 @@ async function simLoad(id, term){
   SM.sid = id; SM.tid = term || null; SM.term = data.term || null; SM.title = data.title; SM.status = data.status; SM.area = data.area || null;
   SM.def = { ...((data.run && data.run.definition) || data.definition), world: (data.run && data.run.world) || data.world || null };
   SM.run = data.run ? data.run.id : null; SM.st = data.run ? RQSim.upgrade(data.run.state) : null;
+  SM.driving = !data.run || data.run.driving !== false;
   if (SM.st && RQSim.live(SM.def) && SM.def.time?.pause_when_closed === false && SM.st.saved_at && SM.st.phase === 'run'){
     SM.st = RQSim.advance(SM.def, SM.st, (Date.now() - SM.st.saved_at) / 60000 * SM.def.time.rate);   // hodiny běžely i při zavřeném okně
   }
@@ -121,7 +136,11 @@ function simSave(result){
     const { data, error } = await RQ.client.rpc('rq_sim_save_run', { p_scenario_id: sid, p_run: SM.run, p_state: st, p_result: result || null, p_term: SM.tid });
     if (error) throw new Error(error.message);
     SM.run = data;
-  }).catch(e => toast('Průběh se nepodařilo uložit: ' + e.message));
+  }).catch(async e => {
+    if (/Řízení převzal/.test(e.message)) { toast('Řízení převzal jiný člen týmu – teď sledujete.'); SM.player && SM.player.setRo(true); return; }
+    if (/Rozpracovaný pokus už máte/.test(e.message)) { toast('Tým už pokus začal – připojuji vás.'); await simLoad(SM.sid, SM.tid); renderSimPlay(); return; }
+    toast('Průběh se nepodařilo uložit: ' + e.message);
+  });
   return SM.save;
 }
 async function renderSimPlay(){
@@ -150,6 +169,10 @@ function simMount(){
     def: SM.def, area: SM.area, title: SM.title, status: SM.status, st: SM.st,
     moduleLabel: SM.term ? 'Cvičení · ' + SM.term.exercise.title : (SM.area && SM.area.title) || SIM_MODULES[SM.def.module] || SM.def.module || '',
     seed: SM.term && SM.term.seed ? SM.term.seed : undefined,
+    readonly: SM.term && SM.term.exercise.mode === 'team' && !SM.driving,
+    watch: async () => { if (!SM.run) return null; const { data, error } = await RQ.client.rpc('rq_sim_run_watch', { p_run: SM.run }); if (error) throw error; return data; },
+    take: async () => { const { data, error } = await RQ.client.rpc('rq_sim_take_control', { p_run: SM.run }); if (error) throw new Error(error.message); SM.st = RQSim.upgrade(data.state); return data; },
+    teamDone: () => { const rid = SM.run, tid = SM.tid; simStop(); SM.st = null; SM.run = null; SM.def = null; loadSims(); toast('Tým pokus odevzdal.'); location.hash = `#/simulace/${encodeURIComponent(S.simId)}/cviceni/${tid}/rozbor/${rid}`; },
     restartConfirm: SM.term ? (SM.term.exercise.attempts ? `Tento pokus se uloží jako nedokončený a započítá se. Zbývá ${Math.max(0, SM.term.exercise.attempts - SM.term.used)} pokusů. Pokračovat?` : 'Tento pokus se uloží jako nedokončený. Začít nový pokus?') : undefined,
     tools: simAdmin(), toast: m => toast(m), ref: simRef, back: '<a class="btn" href="#/simulace">Zpět</a>',
     save: (st, result) => { SM.st = st; return simSave(result); },

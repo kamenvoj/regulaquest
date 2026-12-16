@@ -15,6 +15,7 @@ window.RQSimEx = (function () {
   async function render() {
     const el = box(); if (!el) return;
     if (!D) { el.innerHTML = '<p class="fine">Načítám…</p>'; try { await load(); } catch (e) { el.innerHTML = `<div class="notice">${H(e.message)}</div>`; return; } }
+    if (view === 'teams') return teams(el);
     if (view === 'list' || !cur) return list(el);
     detail(el);
   }
@@ -28,9 +29,10 @@ window.RQSimEx = (function () {
         <div class="fine">${T.length} ${T.length === 1 ? 'termín' : T.length < 5 ? 'termíny' : 'termínů'}${nx ? ` · nejbližší ${H(when(nx.opens_at))}${nx.group ? ' (' + H(nx.group) + ')' : ''}` : ''} · odevzdalo ${fin} z ${stu}</div></article>`; };
     el.innerHTML = `<div class="page-head"><div><div class="eyebrow">SIMULACE / CVIČENÍ</div><h1>Cvičení</h1>
         <p>Cvičení = scénář(e) a pravidla. Každá paralelka (skupina) má vlastní termín a kód; host z jiné paralelky se připojí kódem. Po skončení se scénář studentům přesune do Procvičování.</p></div>
-        <div class="head-actions"><button class="btn accent" data-new>+ Nové cvičení</button></div></div>
+        <div class="head-actions"><button class="btn" data-teams>Týmy v paralelkách</button><button class="btn accent" data-new>+ Nové cvičení</button></div></div>
       ${act.length ? `<div class="ex-list">${act.map(card).join('')}</div>` : '<p class="fine">Zatím žádné cvičení.</p>'}
       ${arch.length ? `<details class="ex-arch"><summary>Archiv (${arch.length})</summary><div class="ex-list">${arch.map(card).join('')}</div></details>` : ''}`;
+    el.querySelector('[data-teams]').onclick = () => { view = 'teams'; render(); };
     el.querySelector('[data-new]').onclick = async () => {
       try { const id = await rpc('rq_sim_exercise_save', { p_id: null, p_patch: { title: 'Nové cvičení' } }); await load(); cur = D.exercises.find(e => e.id === id); view = 'detail'; sub = 'set'; render(); } catch (e) { toast(e.message, true); } };
     el.querySelectorAll('[data-open]').forEach(c => { const go = () => { cur = D.exercises.find(e => e.id === c.dataset.open); view = 'detail'; sub = cur.terms.length ? 'terms' : 'set'; R = null; render(); };
@@ -67,7 +69,7 @@ window.RQSimEx = (function () {
       ${drafts.length ? `<p class="notice">Koncept ${drafts.map(scTitle).map(H).join(', ')} studenti ve cvičení neuvidí – v editoru ho přepněte na „připraveno“.</p>` : ''}
       <div class="ex-grid">
         <label class="form-field"><span>Přidělení scénáře</span>${opt('assign', e.assign, [['same', 'Všichni stejný (první zaškrtnutý)'], ['choice', 'Student si vybere'], ['random', 'Náhodně – každý student jeden']])}</label>
-        <label class="form-field"><span>Práce</span>${opt('mode', e.mode, [['solo', 'Samostatně'], ['team', 'V týmech (připravujeme)']])}</label>
+        <label class="form-field"><span>Práce</span>${opt('mode', e.mode, [['solo', 'Samostatně'], ['team', 'V týmech (stálé týmy paralelky, jeden společný průchod)']])}</label>
         <label class="form-field"><span>Počet pokusů (0 = neomezeně, dokud běží termín)</span><input class="input" type="number" min="0" max="20" name="attempts" value="${H(e.attempts)}"></label>
         <label class="form-field"><span>Počítá se pokus</span>${opt('score', e.score, [['best', 'Nejlepší'], ['last', 'Poslední']])}</label>
         <label class="form-field"><span>Varianta</span>${opt('variant', e.variant, [['attempt', 'Každý pokus jiná (jiné obsazení rolí, časování, náhodné události)'], ['same', 'Stejná pro všechny a všechny pokusy (srovnatelné hodnocení)']])}</label>
@@ -82,7 +84,6 @@ window.RQSimEx = (function () {
     const f = el.querySelector('#exSet');
     f.addEventListener('input', () => { dirty = true; });
     f.onsubmit = ev => { ev.preventDefault(); const fd = new FormData(f);
-      if (fd.get('mode') === 'team') { toast('Týmy připravujeme v dalším kroku – zatím samostatně.', true); return; }
       save({ title: fd.get('title'), note: fd.get('note'), scenarios: fd.getAll('sc'), assign: fd.get('assign'), mode: fd.get('mode'), attempts: +fd.get('attempts') || 0,
         score: fd.get('score'), variant: fd.get('variant'), results: fd.get('results'), practice: fd.get('practice') === 'on', practice_until: fd.get('practice_until') || '' }); };
     el.querySelector('[data-rel]')?.addEventListener('click', b => save({ released: b.target.dataset.rel === '1' }, b.target.dataset.rel === '1' ? 'Výsledky jsou zveřejněné.' : 'Výsledky jsou skryté.'));
@@ -132,6 +133,30 @@ window.RQSimEx = (function () {
     document.addEventListener('keydown', function k(ev) { if (ev.key === 'Escape') { x(); document.removeEventListener('keydown', k); } });
   }
 
+  // ---------- týmy v paralelce ----------
+  let tGroup = '', TEAMS = null, STU = null;
+  async function teams(el) {
+    if (!tGroup && D.groups.length) tGroup = D.groups[0].id;
+    try { [TEAMS, STU] = tGroup ? await Promise.all([rpc('rq_sim_teams_admin', { p_group: tGroup }), rpc('rq_sim_group_students', { p_group: tGroup })]) : [[], []]; }
+    catch (x) { el.innerHTML = `<div class="notice">${H(x.message)}</div>`; return; }
+    const free = STU.filter(u => !u.team_id), mv = u => `<select class="select tiny" data-mv="${H(u.user_id)}"><option value="">${u.team_id ? 'přesunout…' : 'přidat do…'}</option>${TEAMS.filter(t => t.id !== u.team_id).map(t => `<option value="${H(t.id)}">${H(t.name)}</option>`).join('')}${u.team_id ? '<option value="-">bez týmu</option>' : ''}</select>`;
+    el.innerHTML = `<div class="page-head"><div><div class="eyebrow">SIMULACE / CVIČENÍ / TÝMY</div><h1>Týmy v paralelkách</h1>
+        <p>Týmy si zakládají studenti sami (automatický název bez jmen, kód pro přidání) a vydrží přes semestr. Tady složení zkontrolujete a upravíte. Studenti jsou vidět jen pod přihlašovacím kódem.</p></div>
+        <div class="head-actions"><button class="btn" data-back>← Cvičení</button></div></div>
+      <label class="form-field" style="max-width:420px"><span>Paralelka</span><select class="select" data-tg>${D.groups.map(g => `<option value="${H(g.id)}"${g.id === tGroup ? ' selected' : ''}>${H(g.name)}</option>`).join('')}</select></label>
+      <div class="ex-teams">${TEAMS.map(t => `<article class="st-card"><div class="st-h"><b>${H(t.name)}</b><span class="ex-code">${H(t.code)}</span></div>
+          <ul class="ex-mem">${t.members.map(m => `<li>${H(m.username)} ${mv({ user_id: m.user_id, team_id: t.id })}</li>`).join('') || '<li class="fine">prázdný</li>'}</ul>
+          <div class="fine">${t.runs ? `týmových průchodů: ${t.runs}` : ''}</div><button class="btn tiny danger" data-tdel2="${H(t.id)}">${t.runs ? 'Vyprázdnit' : 'Rozpustit'}</button></article>`).join('') || '<p class="fine">V paralelce zatím není žádný tým.</p>'}</div>
+      <p><button class="btn" data-tadd>+ Prázdný tým</button></p>
+      <h3>Bez týmu (${free.length})</h3><ul class="ex-mem">${free.map(u => `<li>${H(u.username)} ${mv(u)}</li>`).join('') || '<li class="fine">všichni jsou v týmu</li>'}</ul>`;
+    el.querySelector('[data-back]').onclick = () => { view = 'list'; render(); };
+    el.querySelector('[data-tg]').onchange = e => { tGroup = e.target.value; teams(el); };
+    const op = async (a) => { try { await rpc('rq_sim_team_admin', a); teams(el); } catch (x) { toast(x.message, true); } };
+    el.querySelectorAll('[data-mv]').forEach(s => s.onchange = () => { if (!s.value) return; op({ p_op: 'move', p_team: s.value === '-' ? null : s.value, p_user: s.dataset.mv, p_group: null }); });
+    el.querySelectorAll('[data-tdel2]').forEach(b => b.onclick = () => { if (confirm('Rozpustit tým? Členové budou bez týmu.')) op({ p_op: 'delete', p_team: b.dataset.tdel2, p_user: null, p_group: null }); });
+    el.querySelector('[data-tadd]').onclick = () => op({ p_op: 'create', p_team: null, p_user: null, p_group: tGroup });
+  }
+
   // ---------- výsledky ----------
   const counted = (e, runs) => { const f = runs.filter(r => r.finished_at && r.result && r.result.pct != null); if (!f.length) return null;
     return e.score === 'last' ? f[f.length - 1] : f.reduce((a, b) => (b.result.pct > a.result.pct ? b : a)); };
@@ -147,8 +172,8 @@ window.RQSimEx = (function () {
     el.innerHTML = `<div class="ex-rhead"><label>Termín <select class="select" data-rterm><option value="">Všechny</option>${e.terms.map(t => `<option value="${t.id}"${String(t.id) === rTerm ? ' selected' : ''}>${H(tl(t.id))} · ${H(when(t.opens_at))}</option>`).join('')}</select></label>
         <span>Účastníků <b>${rows.length}</b> · odevzdalo <b>${rows.filter(r => r.runs.some(x => x.finished_at)).length}</b> · průměr <b>${avg != null ? avg + ' %' : '—'}</b> <span class="fine">(počítá se ${e.score === 'last' ? 'poslední' : 'nejlepší'} pokus)</span></span>
         <button class="btn" data-csv>Export CSV</button><button class="btn" data-reload>⟳</button></div>
-      <table class="se-tbl ex-res"><tr><th>Student</th><th>Termín</th><th>Stav</th><th>Výsledek</th><th>Pokusy</th><th>Naposledy</th></tr>
-      ${rows.map(r => { const c = counted(e, r.runs), last = r.runs[r.runs.length - 1]; return `<tr><td><b>${H(r.username)}</b>${r.guest ? ' <span class="tag">host</span>' : ''}</td><td>${H(tl(r.term_id))}</td><td>${stat(r)}</td>
+      <table class="se-tbl ex-res"><tr><th>Student</th>${R.mode === 'team' ? '<th>Tým</th>' : ''}<th>Termín</th><th>Stav</th><th>Výsledek</th><th>Pokusy</th><th>Naposledy</th></tr>
+      ${rows.map(r => { const c = counted(e, r.runs), last = r.runs[r.runs.length - 1]; return `<tr><td><b>${H(r.username)}</b>${r.guest ? ' <span class="tag">host</span>' : ''}</td>${R.mode === 'team' ? `<td>${H(r.team || '—')}</td>` : ''}<td>${H(tl(r.term_id))}</td><td>${stat(r)}</td>
         <td>${c ? `<b>${c.result.pct} %</b> <span class="fine">${H(c.result.outcome || '')}</span>` : '—'}</td>
         <td>${r.runs.map(x => `<a href="#" data-run="${H(x.id)}" title="${H(scTitle(x.scenario_id))}">${x.attempt || '?'}.${x.finished_at ? (x.result && x.result.pct != null ? ' ' + x.result.pct + ' %' : ' nedokončeno') : ' …'}</a>`).join(' · ')}</td>
         <td class="fine">${last ? H(when(last.updated_at)) : ''}</td></tr>`; }).join('')}</table>
@@ -156,8 +181,8 @@ window.RQSimEx = (function () {
     el.querySelector('[data-rterm]').onchange = ev => { rTerm = ev.target.value; results(el, e); };
     el.querySelector('[data-reload]').onclick = () => results(el, e);
     el.querySelector('[data-csv]').onclick = () => {
-      const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`, L = [['student', 'termin', 'host', 'pokusu', 'odevzdano', 'vysledek_pct', 'hodnoceni'].join(';')];
-      rows.forEach(r => { const c = counted(e, r.runs); L.push([r.username, tl(r.term_id), r.guest ? 'ano' : '', r.runs.length, r.runs.some(x => x.finished_at) ? 'ano' : 'ne', c ? c.result.pct : '', c ? c.result.outcome || '' : ''].map(q).join(';')); });
+      const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`, L = [['student', 'tym', 'termin', 'host', 'pokusu', 'odevzdano', 'vysledek_pct', 'hodnoceni'].join(';')];
+      rows.forEach(r => { const c = counted(e, r.runs); L.push([r.username, r.team || '', tl(r.term_id), r.guest ? 'ano' : '', r.runs.length, r.runs.some(x => x.finished_at) ? 'ano' : 'ne', c ? c.result.pct : '', c ? c.result.outcome || '' : ''].map(q).join(';')); });
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = `${e.title.replace(/[^\w\-]+/g, '_')}_vysledky.csv`; a.click();
     };
     el.querySelectorAll('[data-run]').forEach(a => a.onclick = async ev => { ev.preventDefault(); runDialog(a.dataset.run); });

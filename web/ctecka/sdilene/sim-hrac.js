@@ -43,9 +43,9 @@
   /* o: { def, area, title, status, moduleLabel, st, tools (ladicí lišta), sandbox (klíč, volba obsazení, rozbor na místě),
           save(st, result) → Promise, finish(st, ev), toast(msg, err), ref(ref) → html, back (html odkazu zpět), restartConfirm } */
   function mount(box, o) {
-    const P = { st: o.st || null, vo: { view: 0, open: null, kind: '', jf: '', doc: null }, timer: null, last: 0, savedAt: 0, speed: 1, dbg: false, key: !!o.sandbox, busy: false, alive: true, seed: o.seed || 1, fbN: null, poll: null, sending: false };
+    const P = { st: o.st || null, vo: { view: 0, open: null, kind: '', jf: '', doc: null }, timer: null, last: 0, savedAt: 0, speed: 1, dbg: false, key: !!o.sandbox, busy: false, alive: true, seed: o.seed || 1, fbN: null, poll: null, sending: false, ro: !!o.readonly, watch: null, seen: null };
     const def = o.def, toast = o.toast || ((m) => root.alert && root.alert(m)), T = s => RQSim.text(def, P.st, s);
-    const save = r => { if (!o.save || !P.st) return Promise.resolve(); P.st.saved_at = Date.now(); P.savedAt = Date.now(); return o.save(P.st, r); };
+    const save = r => { if (!o.save || !P.st || P.ro) return Promise.resolve(); P.st.saved_at = Date.now(); P.savedAt = Date.now(); return o.save(P.st, r); };
     const $ = s => box.querySelector(s);
 
     function intro() {
@@ -64,6 +64,7 @@
 
     function run() {
       stopTimer();
+      if (P.ro) return;
       if (!P.alive || !P.st || !RQSim.live(def) || P.st.ended) return;
       P.last = Date.now(); P.timer = setInterval(tick, 1000);
     }
@@ -110,7 +111,36 @@
         P.st = null; intro();
       });
       if (o.tools) bindDebug();
+      if (P.ro) { roMode(); return; }
       afterChange();
+    }
+    // týmový průchod: řídí jiný člen → jen sledování (o.watch po 4 s), převzetí řízení (o.take)
+    function roMode() {
+      box.querySelectorAll('[data-act],[data-req],[data-det],#simRestart,#simBegin,.sim-debug button').forEach(b => { b.disabled = true; });
+      const bn = document.createElement('div'); bn.className = 'sim-ro';
+      bn.innerHTML = `<span>Úkony teď dělá <b>${H(P.driver || 'jiný člen týmu')}</b> – sledujete průběh (obnovuje se sám).</span> <button type="button" class="${BTN}" data-take>Převzít řízení</button>`;
+      const head = box.querySelector('.sim-head'); (head ? head.parentNode : box).insertBefore(bn, head ? head.nextSibling : box.firstChild);
+      bn.querySelector('[data-take]').onclick = take;
+      if (!P.watch && o.watch) P.watch = setInterval(watchTick, 4000);
+    }
+    async function watchTick() {
+      if (!P.alive || !P.ro || document.hidden) return;
+      let w; try { w = await o.watch(); } catch { return; }
+      if (!w || !P.alive || !P.ro) return;
+      if (w.finished_at) { clearInterval(P.watch); P.watch = null; if (o.teamDone) o.teamDone(); return; }
+      if (w.driving) return setRo(false, w.state);
+      P.driver = w.driver;
+      if (w.updated_at !== P.seen) { P.seen = w.updated_at; const n0 = P.st ? P.st.inbox.length : 0; P.st = RQSim.upgrade(w.state); if (P.st.inbox.length > n0) P.vo.open = P.st.inbox.length - 1; paint(); }
+    }
+    async function take() {
+      if (!o.take) return;
+      try { const r = await o.take(); setRo(false, r && r.state); toast('Řízení je vaše.'); } catch (e) { toast(e.message, true); }
+    }
+    function setRo(on, state, driver) {
+      P.ro = !!on; if (driver !== undefined) P.driver = driver;
+      if (state) P.st = RQSim.upgrade(state);
+      if (P.ro) { stopTimer(); } else { if (P.watch) { clearInterval(P.watch); P.watch = null; } if (P.st && RQSim.live(def) && P.st.saved_at && P.st.phase === 'run' && def.time?.pause_when_closed === false) P.st = RQSim.advance(def, P.st, 0); }
+      paint(); if (!P.ro) run();
     }
     // nová zpětná vazba → dialog; nové položky k posouzení → odeslat vyučujícímu (o.review)
     function afterChange() {
@@ -211,7 +241,7 @@
     }
 
     async function doAct(id) {
-      if (P.busy) return;
+      if (P.busy || P.ro) return;
       const a = id.startsWith('req:') ? { id } : def.actions.find(x => x.id === id); if (!a) return;
       if (a.confirm && !confirm(a.confirm)) return;
       let payload = null;
@@ -274,10 +304,11 @@
     root.addEventListener && root.addEventListener('pagehide', () => { if (P.alive && P.timer && P.st) save(); });
 
     if (o.poll) P.poll = setInterval(pull, o.pollMs || 15000);
-    if (P.st) { paint(); run(); pull(); } else intro();
+    P.driver = o.driver;
+    if (P.st) { paint(); run(); if (!P.ro) pull(); } else intro();
     return {
-      get st() { return P.st; }, paint, stop, skip,
-      pull, destroy() { stop(); P.alive = false; if (P.poll) clearInterval(P.poll); document.removeEventListener('visibilitychange', onHide); document.getElementById('simDlg')?.remove(); }
+      get st() { return P.st; }, paint, stop, skip, setRo, get ro() { return P.ro; },
+      pull, destroy() { stop(); P.alive = false; if (P.poll) clearInterval(P.poll); if (P.watch) clearInterval(P.watch); document.removeEventListener('visibilitychange', onHide); document.getElementById('simDlg')?.remove(); }
     };
   }
 

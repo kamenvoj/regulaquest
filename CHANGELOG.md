@@ -1,5 +1,15 @@
 # Změny
 
+## 0.49.0 – 2026-12-16 · Týmy
+- **Stálé týmy v paralelce:** student založí tým v Simulacích (automatický název bez jmen, např. „Tým Argon“, a kód),
+  ostatní se přidají kódem (nejvýš 8 členů); tým vydrží přes semestr. Studenti se vidí jen pod přihlašovacím kódem.
+- **Cvičení v týmech:** jeden společný průchod na tým, počet pokusů platí pro tým, výsledek patří všem členům
+  (i ve výsledcích a v CSV, se sloupcem Tým). Náhodné přidělení scénáře je u týmu společné.
+- **Řízení průchodu:** úkony dělá jeden člen; ostatní průběh sledují (obnova po 4 s) a řízení si mohou převzít.
+  Když tým pokus odevzdá, sledující se přesunou na rozbor. Posouzení vyučujícím a ruční zásahy fungují i pro týmy.
+- Studio: Cvičení → **Týmy v paralelkách** – přehled týmů a studentů bez týmu, přesun člena, prázdný tým, rozpuštění.
+- Migrace 37_simulace_tymy.sql.
+
 ## 0.48.0 – 2026-12-16 · Cvičení
 - Studio: nová stránka **Cvičení**. Cvičení nese scénář(e) a pravidla – přidělení scénáře (všichni stejný / student
   si vybere / náhodně každý jeden), počet pokusů (0 = neomezeně, dokud běží termín), započtený pokus (nejlepší /
