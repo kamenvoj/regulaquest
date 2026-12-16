@@ -4,7 +4,8 @@
 -- PONECHÁ: účty (profiles), skupiny studentů, nastavení přihlášení, štítky, oblasti (zařazení dokumentů do oblastí se smaže – po importu je nastavte znovu), otázky průvodce, aktuality a jejich zdroje, prezentace (vazby na ustanovení se zruší), užitečné odkazy, všechny funkce a migrace. SMAŽE i připomínky studentů a statistiky využívání z testování.
 -- Soubory v úložišti (originals, figures) se SQL smazat nedají – vysypte je ručně v Supabase → Storage.
 --
--- Postup: 1) GitHub → Actions → záloha → Run workflow (pro jistotu),
+-- Simulace (scénáře, katalog, cvičení, týmy) zůstávají; smažou se jen průchody z testování včetně posouzení a zásahů vyučujícího.
+-- Postup: 1) pro jistotu spusťte zálohu (repozitář regulaquest-zalohy → Actions → Run workflow),
 --         2) níže změňte 'NE' na 'ANO, SMAZAT TESTOVACÍ DATA' a spusťte celý soubor v SQL Editoru.
 
 do $$
@@ -33,7 +34,11 @@ begin
     truncate table public.document_areas;
   end if;
   -- Průchody simulací z testování (scénáře a katalog simulací zůstávají)
-  if to_regclass('public.sim_runs') is not null then truncate table public.sim_runs; end if;
+  if to_regclass('public.sim_reviews') is not null then
+    truncate table public.sim_reviews, public.sim_interventions, public.sim_runs;
+  elsif to_regclass('public.sim_runs') is not null then
+    truncate table public.sim_runs;
+  end if;
   -- Připomínky a statistiky využívání z testování
   if to_regclass('public.feedback') is not null then
     truncate table public.feedback, public.usage_days, public.usage_content, public.usage_search restart identity;
