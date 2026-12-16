@@ -836,6 +836,50 @@ class DatabaseTest(unittest.TestCase):
         u = self.call('rq_sim_updates', run); self.assertEqual((u['reviews'], u['interventions']), ([], []))
         self.as_user(STUDENT); self.assertEqual(self.call('rq_sim_review_count'), 0)
 
+    def test_sim_exercises(self):
+        self.as_user(ADMIN)
+        sid = self.call('rq_sim_save_scenario', None, {'definition': {'title': 'Cvičný', 'module': 'vigilance', 'actions': [{'id': 'a', 'label': 'A'}]}})
+        self.call('rq_sim_save_scenario', sid, {'status': 'ready'})
+        ex = str(self.call('rq_sim_exercise_save', None, {'title': 'Cvičení 1', 'scenarios': [sid], 'attempts': 1, 'results': 'manual'}))
+        g2 = self.sql("insert into student_groups(name) values ('Paralelka B') returning id::text")[0][0]
+        self.as_user(ADMIN)
+        t1 = self.call('rq_sim_term_save', None, {'exercise_id': ex, 'group_id': str(self.group), 'label': 'A', 'opens_at': '2000-01-01T00:00:00Z', 'closes_at': '2999-01-01T00:00:00Z'})
+        t2 = self.call('rq_sim_term_save', None, {'exercise_id': ex, 'group_id': g2, 'label': 'B', 'opens_at': '2000-01-01T00:00:00Z', 'closes_at': '2999-01-01T00:00:00Z'})
+        self.fails('neexistující', 'rq_sim_exercise_save', ex, {'scenarios': ['nic']})
+        adm = [e for e in self.call('rq_sim_exercises_admin')['exercises'] if e['id'] == ex][0]
+        code2 = [t for t in adm['terms'] if t['id'] == t2][0]['code']; self.assertEqual(len(code2), 6)
+        self.as_user(STUDENT)
+        mine = [e for e in self.call('rq_sim_exercises') if e['id'] == ex]
+        self.assertEqual((mine[0]['term'], mine[0]['state'], [x['id'] for x in mine[0]['scenarios']]), (t1, 'open', [sid]))
+        self.assertNotIn(sid, [x['id'] for x in self.call('rq_sim_list')])            # mimo cvičení zatím ne
+        self.fails('neběží', 'rq_sim_save_run', sid, None, {'t': 0}, None, t2)        # cizí termín
+        run = str(self.call('rq_sim_save_run', sid, None, {'t': 0}, None, t1))
+        self.assertEqual(self.call('rq_sim_scenario', sid, t1)['run']['id'], run)
+        self.assertIsNone(self.call('rq_sim_scenario', sid, t1)['term']['seed'])       # každý pokus jiná varianta
+        self.call('rq_sim_save_run', sid, run, {'t': 5}, {'pct': 70, 'outcome': 'OK', 'ok': [], 'bad': []}, t1)
+        self.fails('pokusy', 'rq_sim_save_run', sid, None, {'t': 0}, None, t1)         # 1 pokus
+        self.assertTrue(self.call('rq_sim_run', run)['hidden'])                         # výsledky až po uvolnění
+        self.assertIsNone([e for e in self.call('rq_sim_exercises') if e['id'] == ex][0]['runs'][0]['result'])
+        # host z jiné paralelky kódem
+        self.as_user(STUDENT2); self.call('rq_sim_exercise_join', code2.lower())
+        self.assertEqual([e for e in self.call('rq_sim_exercises') if e['id'] == ex][0]['term'], t2)
+        self.fails('neplatí', 'rq_sim_exercise_join', 'XXXXXX')
+        self.as_user(ADMIN)
+        self.call('rq_sim_exercise_save', ex, {'released': True})
+        res = self.call('rq_sim_exercise_results', ex)['rows']
+        self.assertEqual({(r['username'], r['term_id'], r['guest']) for r in res}, {('rq-aaa111', t1, False), ('rq-bbb222', t2, True)})
+        self.fails('archivovat', 'rq_sim_exercise_delete', ex)
+        self.as_user(STUDENT); self.assertEqual(self.call('rq_sim_run', run)['result']['pct'], 70)
+        # po skončení termínu → procvičování
+        self.as_user(ADMIN); self.call('rq_sim_term_save', t1, {'closes_at': '2001-01-01T00:00:00Z'})
+        self.as_user(STUDENT)
+        self.assertIn(sid, [x['id'] for x in self.call('rq_sim_list')])
+        self.assertEqual([x['id'] for x in self.call('rq_sim_list') if x['id'] == sid][0], sid)
+        self.assertEqual([x for x in self.call('rq_sim_list') if x['id'] == sid][0]['runs'], [])   # pokusy ze cvičení se do procvičování nepočítají
+        self.fails('neběží', 'rq_sim_save_run', sid, None, {'t': 0}, None, t1)
+        self.as_user(ADMIN); self.call('rq_sim_exercise_save', ex, {'practice': False})
+        self.as_user(STUDENT); self.assertNotIn(sid, [x['id'] for x in self.call('rq_sim_list')])
+
     def test_simulations(self):
         self.as_user(ADMIN)
         adm = self.call('rq_sim_admin')

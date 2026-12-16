@@ -5,7 +5,7 @@ from functools import partial
 import psycopg
 DSN = sys.argv[1]; ROOT = sys.argv[2]
 USERS = {'vojta@admin.regulaquest.cz': str(uuid.UUID(int=1)), 'ondra@admin.regulaquest.cz': str(uuid.UUID(int=2)),
-         'rq-test01@studenti.regulaquest.invalid': str(uuid.UUID(int=3))}   # studentský účet (test_vyuziti.py)
+         'rq-test01@studenti.regulaquest.invalid': str(uuid.UUID(int=3)), 'rq-test02@studenti.regulaquest.invalid': str(uuid.UUID(int=103))}   # studentský účet (test_vyuziti.py)
 IDENT = re.compile(r'^[a-z_]+$')
 
 def run(uid, fn):
@@ -36,7 +36,7 @@ class H(SimpleHTTPRequestHandler):
         elif self.path.startswith('/rpc/'):
             name = self.path[5:]; assert IDENT.match(name)
             arr = array_args(name)   # parametry typu pole (uuid[], bigint[]…) dostanou pole jako PostgREST, ostatní JSON
-            args = {k: (v if k in arr and isinstance(v, list) else json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in body.items() if v is not None}
+            args = {k: (v if k in arr and isinstance(v, list) else json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in body.items()}   # null se předá jako NULL (jako PostgREST)
             sql = f'select public.{name}(' + ','.join(f'{k} => %({k})s' for k in args) + ')'
             code, out = run(uid, lambda c: c.execute(sql, args).fetchone()[0])
         elif self.path == '/select':

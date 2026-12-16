@@ -1,5 +1,19 @@
 # Změny
 
+## 0.48.0 – 2026-12-16 · Cvičení
+- Studio: nová stránka **Cvičení**. Cvičení nese scénář(e) a pravidla – přidělení scénáře (všichni stejný / student
+  si vybere / náhodně každý jeden), počet pokusů (0 = neomezeně, dokud běží termín), započtený pokus (nejlepší /
+  poslední), **varianta** (každý pokus jiná – jiné obsazení rolí, časování a náhodné události – nebo stejná pro všechny),
+  kdy studenti uvidí výsledek a rozbor (hned / po skončení termínu / až je zveřejníte), procvičování po skončení.
+- **Termíny po paralelkách** (skupinách z Přístupů): od–do, na hodině / domácí, „Otevřít teď“ a „Ukončit teď“
+  (rozpracované pokusy jde uložit ještě 15 minut). Každý termín má **kód**; student z jiné paralelky ho zadá a cvičení
+  se mu započítá v tomto termínu. Promítnutí kódu přes celou obrazovku.
+- **Výsledky** (jen správci, s přihlašovacími jmény): stav, započtený výsledek, všechny pokusy s rozborem,
+  „Co dělalo potíže“ (podíl nesplněných pravidel) a export CSV. Kopírování cvičení (bez termínů) na další semestr.
+- Studentská část: sekce **Cvičení** (stav, termín, pokusy, výsledek, až to cvičení dovolí) a **Procvičování**
+  (zpřístupněné scénáře a scénáře z ukončených cvičení; pokusy ze cvičení se do něj nepočítají).
+- Migrace 36_simulace_cviceni.sql.
+
 ## 0.47.0 – 2026-11-28 · Zpětná vazba, posuzování vyučujícím, ruční zásahy
 - **Zpětná vazba hned po akci:** u akce seznam „když platí → text a důsledky“ (první platná položka); vyznění
   správně / chyba / kritická chyba / informace; důsledky i jako sankce (ukazatel, zpráva, příznak, fáze, konec).

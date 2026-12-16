@@ -13,7 +13,7 @@ ADMIN = str(uuid.UUID(int=1))
 if not c.execute("select 1 from publications limit 1").fetchone():      # studentská část potřebuje publikaci
     c.execute("select set_config('request.jwt.claim.sub', %s, false)", (ADMIN,)); c.execute("set role authenticated")
     c.execute("select rq_publish('test simulací')"); c.execute("reset role")
-c.execute("delete from sim_scenarios where id not in ('vigilance-infuzni-pumpa', 'sprava-zp-kontrola')"); c.execute("delete from sim_runs"); c.execute("delete from sim_scenario_groups"); c.execute("update sim_scenarios set status = 'draft'")
+c.execute("delete from sim_scenarios where id not in ('vigilance-infuzni-pumpa', 'sprava-zp-kontrola')"); c.execute("delete from sim_runs"); c.execute("delete from sim_exercises"); c.execute("delete from sim_scenario_groups"); c.execute("update sim_scenarios set status = 'draft'")
 errs = []
 def login(p, url, user):
     p.goto(url); p.fill('#rqUser', user); p.fill('#rqPass', 'Heslo12345AB'); p.click('button[type=submit]')
@@ -35,7 +35,7 @@ with sync_playwright() as pw:
     login(r, 'http://127.0.0.1:8765/ctecka/', 'rq-test01'); r.wait_for_selector('.appnav'); time.sleep(0.6)
     print('student před zpřístupněním – přepínač skrytý:', r.locator('#spaces').is_hidden())
     p.click('.sim-sc [data-status]'); time.sleep(0.8)
-    p.locator('.sim-sc [data-grp]').first.check(); time.sleep(0.8)
+    p.locator(f'.sim-sc [data-grp="{g}"]').first.check(); time.sleep(0.8)
     print('stav:', p.locator('.sim-sc .badge').first.inner_text())
     p.screenshot(path='/tmp/s1-studio.png', full_page=True)
     r.reload(); r.wait_for_selector('.appnav'); time.sleep(0.8)

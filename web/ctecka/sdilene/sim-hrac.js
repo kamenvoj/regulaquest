@@ -57,7 +57,7 @@
         <p><button type="button" class="${BTN}" id="simStart">Začít simulaci</button> ${o.back || ''}</p></div>`;
       $('#simStart').onclick = async () => {
         if (o.sandbox) P.seed = Math.max(1, +($('#simSeed')?.value || 1));
-        P.st = RQSim.start(def, o.sandbox ? P.seed : undefined); P.fbN = null; P.vo = { view: 0, open: null, kind: '', jf: '', doc: null };
+        P.st = RQSim.start(def, o.sandbox ? P.seed : o.seed); P.fbN = null; P.vo = { view: 0, open: null, kind: '', jf: '', doc: null };
         await save(); paint(); run();
       };
     }

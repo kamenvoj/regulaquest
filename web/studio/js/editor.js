@@ -182,6 +182,7 @@ function render(){
  if(page==='sim'&&window.RQSimAdmin)RQSimAdmin.render();
  if(['simsub','simprod','simcfg'].includes(page)&&window.RQSimCat)RQSimCat.render(page);
  if(page==='simteach'&&window.RQSimTeach)RQSimTeach.render();
+ if(page==='simex'&&window.RQSimEx)RQSimEx.render();
  if(window.RQSimAdmin)RQSimAdmin.page(page);
  if(window.RQNews&&!window.rqNewsInit){window.rqNewsInit=1;RQNews.load().catch(()=>{})}
  if(page==='library'){renderDocumentMetrics();renderList();renderReader();renderContext();rqLoadFigures($('#reader'))}

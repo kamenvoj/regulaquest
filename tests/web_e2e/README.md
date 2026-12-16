@@ -30,6 +30,7 @@ python3 tests/web_e2e/test_sim_svet.py   # scénář nad katalogem: role, značk
 python3 tests/web_e2e/test_sim_oblasti.py # oblasti: záložky, prostředí oblasti, náhled pro studenta, dědění do scénáře, prostředí vigilance u studenta
 python3 tests/web_e2e/test_sim_sprava.py # správa ZP: personál a historie kusů ve Studiu, záložky prostředí, skrytí záložky, ukázkový scénář až po rozbor
 python3 tests/web_e2e/test_sim_posuzovani.py # zpětná vazba po akci, posouzení vyučujícím (fronta ve Studiu, verdikt, převzetí), ruční zásahy, zkušební průchod
+python3 tests/web_e2e/test_sim_cviceni.py # cvičení: nastavení, termíny po paralelkách, kód pro hosta, pokus studenta, skryté výsledky, procvičování, výsledky ve Studiu
 ```
 
 `test_import.py` naimportuje celé MDR (soubor `podklady/MDR_CS_20260719.html`, v gitu není) a pak upravenou kopii

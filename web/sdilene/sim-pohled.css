@@ -156,3 +156,11 @@
 .sim-teach-r{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .sim-teach-r>span{font-weight:700;min-width:180px}
 .sim-teach .input,.sim-teach select{padding:5px 8px;border:1px solid #cfd8dc;border-radius:7px;font:inherit;font-size:12.5px;min-width:220px}
+/* cvičení ve studentské části */
+.sim-h2{font-size:20px;margin:22px 0 6px}
+.sim-ex{border-left:4px solid #1d7d83}
+.sim-ex.upcoming{border-left-color:#b9c7c9}.sim-ex.closed{border-left-color:#d0d7d8;opacity:.9}
+.sim-ex-res{font-size:14px;background:#f4f8f8;border-radius:8px;padding:7px 10px}
+.sim-join{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.sim-join .input{width:120px;text-transform:uppercase;letter-spacing:2px;font-weight:700;padding:6px 9px;border:1px solid #cfd8dc;border-radius:8px}
+.sim-joinbox{margin:10px 0}
