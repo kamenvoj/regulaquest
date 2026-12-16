@@ -17,9 +17,9 @@ with sync_playwright() as pw:
         for k,v in selects.items(): p.select_option(f'#modalContent [name={k}]',v)
         p.click('#modalContent button[type=submit]'); time.sleep(0.6)
     # nový dokument
-    p.click('#homeNewDoc'); submit_dialog({'title':'Nařízení (EU) 2017/745','family':'MDR','version':'19. 7. 2026'})
+    p.click('#homeNewDoc'); submit_dialog({'title':'Nařízení (EU) 2017/745 – test UI','family':'MDR','version':'19. 7. 2026'})
     print('doc:',toast_text())
-    p.click('[data-home-document]'); time.sleep(0.4)
+    p.click('[data-home-document="%s"]' % p.evaluate("[...db.documents].reverse().find(d=>d.title.endsWith('test UI')).id")); time.sleep(0.4)
     # dvě části
     for label,heading in (('Článek 10','Obecné povinnosti výrobců'),('Článek 61','Klinické hodnocení')):
         p.click('#newUnit'); submit_dialog({'label':label,'heading':heading,'locator':label},{'kind':'article'})
@@ -39,7 +39,9 @@ with sync_playwright() as pw:
     # vazba z čl. 10 na čl. 61
     p.click('.unit-entry >> text=Článek 10'); time.sleep(0.3)
     p.click('#addLink'); time.sleep(0.3)
-    p.select_option('#relationDocument',index=1); time.sleep(0.2)
+    # cílový dokument = ten, který test právě založil (v databázi může být i předvyplněný MDR)
+    tdoc=p.evaluate("db.units.find(u=>u.heading==='Klinické hodnocení a klinické zkoušky'&&!u.editor_archived)?.document_id")
+    p.select_option('#relationDocument',value=tdoc); time.sleep(0.2)
     p.select_option('#relationTarget',label='Článek 61 – Klinické hodnocení a klinické zkoušky')
     p.select_option('#relationType','references'); p.fill('#relationRationale','Výslovný odkaz na článek 61.')
     p.click('#relationSave'); time.sleep(0.8); print('relation:',toast_text())

@@ -7,14 +7,17 @@ TEXT = ('Výrobci provedou klinické hodnocení v souladu s článkem 61.\n'
         'Klinické hodnocení musí být aktualizováno po celou dobu životního cyklu prostředku.')
 
 def select_text(p, root_sel, needle, nth=0):
+    # hledá i přes hranice textových uzlů (pojmy, zvýraznění a kotvy text dělí do více uzlů)
     p.evaluate("""([sel, needle, nth]) => {
       const root = document.querySelector(sel); const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      let n, k = 0; while ((n = w.nextNode())) { let i = -1;
-        while ((i = n.nodeValue.indexOf(needle, i + 1)) >= 0) { if (k++ === nth) {
-          const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + needle.length);
-          const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-          root.dispatchEvent(new MouseEvent('mouseup', {bubbles: true})); return; } } }
-      throw new Error('nenalezeno ' + needle); }""", [root_sel, needle, nth])
+      const nodes = []; let all = '', n; while ((n = w.nextNode())) { nodes.push([n, all.length]); all += n.nodeValue; }
+      let i = -1, k = 0; while ((i = all.indexOf(needle, i + 1)) >= 0) { if (k++ === nth) break; }
+      if (i < 0) throw new Error('nenalezeno ' + needle);
+      const at = pos => { for (let j = nodes.length - 1; j >= 0; j--) if (nodes[j][1] <= pos) return [nodes[j][0], pos - nodes[j][1]]; };
+      const [sn, so] = at(i), [en, eo] = at(i + needle.length - 1);
+      const r = document.createRange(); r.setStart(sn, so); r.setEnd(en, eo + 1);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      root.dispatchEvent(new MouseEvent('mouseup', {bubbles: true})); }""", [root_sel, needle, nth])
     time.sleep(0.3)
 
 with sync_playwright() as pw:
@@ -29,8 +32,9 @@ with sync_playwright() as pw:
         for k, v in vals.items(): p.fill(f'#modalContent [name={k}]', v)
         for k, v in selects.items(): p.select_option(f'#modalContent [name={k}]', v)
         p.click('#modalContent button[type=submit]'); time.sleep(0.7)
-    p.click('#homeNewDoc'); submit({'title': 'Nařízení (EU) 2017/745', 'family': 'MDR', 'version': '2026'})
-    p.click('[data-home-document]'); time.sleep(0.3)
+    p.click('#homeNewDoc'); submit({'title': 'Nařízení (EU) 2017/745 – test anotací', 'family': 'MDR', 'version': '2026'})
+    # otevřít právě založený dokument (v databázi může být i předvyplněný MDR)
+    p.click('[data-home-document="%s"]' % p.evaluate("[...db.documents].reverse().find(d=>d.title.endsWith('test anotací')).id")); time.sleep(0.3)
     p.click('#newUnit'); submit({'label': 'Článek 10', 'heading': 'Povinnosti výrobců', 'locator': 'Článek 10'}, {'kind': 'article'})
     p.click('.unit-entry >> text=Článek 10'); time.sleep(0.3)
     p.click('#rqEditContent'); time.sleep(0.4)
@@ -153,6 +157,7 @@ with sync_playwright() as pw:
     print('souvislosti:', [h.strip() for h in r.locator('#panelContext h3').all_inner_texts()])
     r.click('#helpBtn'); time.sleep(0.3); r.screenshot(path='/tmp/a4-legend.png'); r.click('#rqHelpClose'); time.sleep(0.2)
     # záložka
+    if r.locator('[data-mk=del]').count(): r.click('[data-mk=del]'); time.sleep(0.6)   # záložka z dřívějšího běhu
     r.click('[data-mk=add]'); r.fill('#mkLabel', 'Klinické hodnocení'); r.click('#mkSave'); time.sleep(0.6)
     print('záložka:', r.inner_text('#markBox').strip()[:60], '| v menu:', r.inner_text('#navMarks'))
     r.click('.navb[data-nav=marks]'); time.sleep(0.4); print('záložky:', r.locator('.marklist .mk').count())
