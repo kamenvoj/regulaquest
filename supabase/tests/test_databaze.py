@@ -931,6 +931,25 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(self.call('rq_sim_live', t1)['rows'][0]['run']['pending'], 1)
         self.as_user(STUDENT); self.fails('', 'rq_sim_live', t1)
 
+    def test_sim_watermark(self):
+        self.as_user(ADMIN)
+        sid = self.call('rq_sim_save_scenario', None, {'definition': {'title': 'Značka', 'module': 'vigilance', 'intro': 'Úvod', 'messages': {'m': {'subject': 'S', 'body': 'Text'}},
+                                                                   'actions': [{'id': 'a', 'label': 'A'}], 'rules': [{'id': 'r', 'label': 'R', 'good': 'Dobře', 'bad': 'Špatně'}]}})
+        self.call('rq_sim_save_scenario', sid, {'status': 'ready'})
+        self.con.execute('select rq_sim_set_group(%s, %s::uuid, null::date, true)', (sid, str(self.group)))
+        self.as_user(STUDENT); d1 = self.call('rq_sim_scenario', sid)['definition']
+        self.as_user(STUDENT2); d2 = self.call('rq_sim_scenario', sid)['definition']
+        self.assertTrue(d1['messages']['m']['body'].startswith('Text') and len(d1['messages']['m']['body']) == 4 + 34)
+        self.assertNotEqual(d1['messages']['m']['body'], d2['messages']['m']['body'])          # každý účet jiné označení
+        z = d1['intro'][len('Úvod') + 1:-1]; code = format(int(''.join('1' if ch == '\u200c' else '0' for ch in z), 2), '08x')
+        self.call('rq_sim_scenario', sid)                                                          # opakované načtení do 10 min se nezapisuje
+        self.as_user(ADMIN)
+        self.assertEqual([x['username'] for x in self.call('rq_sim_trace', code)], ['rq-aaa111'])
+        log = [l for l in self.call('rq_sim_access_log', sid, 50)]
+        self.assertEqual(sorted(l['username'] for l in log), ['rq-aaa111', 'rq-bbb222'])
+        self.assertEqual(self.sql("select definition->>'intro' from sim_scenarios where id = %s", sid)[0][0], 'Úvod')   # uložený scénář beze změny
+        self.as_user(STUDENT); self.fails('', 'rq_sim_trace', code)
+
     def test_simulations(self):
         self.as_user(ADMIN)
         adm = self.call('rq_sim_admin')

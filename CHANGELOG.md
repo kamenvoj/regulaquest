@@ -1,5 +1,13 @@
 # Změny
 
+## 0.52.0 – 2026-12-16 · Ochrana scénářů
+- **Záznam přístupů**: kdo si kdy který scénář načetl (nejvýš jednou za 10 minut na účet a scénář).
+- **Neviditelné označení kopie**: texty scénáře (odstavce úvodu a zpráv, vysvětlení pravidel) dostává každý účet
+  s neviditelným kódem; uložené scénáře v databázi se nemění.
+- Studio: Posuzování a zásahy → **Přístupy a úniky** – záznam přístupů (filtr podle scénáře) a **Dohledat únik**
+  (vložený text → účet, ze kterého kopie pochází; stačí jeden odstavec).
+- Migrace 40_simulace_ochrana.sql.
+
 ## 0.51.0 – 2026-12-16 · Náhodné hodnoty, lhůty, odkazy, rozbor skupiny
 - **Náhodné hodnoty** ve scénáři (výběr ze seznamu, číslo v rozmezí s krokem) – každý průchod, pokus i varianta
   jiná data; v textech značka `{rnd.id}`, v podmínkách a hodnocení jako odpověď nebo číslo. Kontrola neznámých značek.

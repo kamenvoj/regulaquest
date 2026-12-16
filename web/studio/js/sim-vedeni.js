@@ -4,6 +4,7 @@
    se ukazují jen tady (správcům). Odznak v menu ukazuje počet položek čekajících na posouzení. */
 window.RQSimTeach = (function () {
   const H = s => esc(s == null ? '' : String(s));
+  let LOG = [], logSc = '', TRACE = null;
   let tab = 'wait', Q = [], DONE = [], SC = null, runsSc = null, RUNS = null, sel = new Set(), timer = null, lastCount = null;
   const box = () => document.getElementById('simTeachContent');
   const when = t => t ? new Date(t).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
@@ -15,6 +16,7 @@ window.RQSimTeach = (function () {
     try {
       if (tab === 'wait') Q = await rpc('rq_sim_review_queue', { p_status: 'wait' });
       else if (tab === 'done') DONE = await rpc('rq_sim_review_queue', { p_status: 'done' });
+      else if (tab === 'audit') { if (!SC) SC = (await rpc('rq_sim_admin', {})).scenarios || []; LOG = await rpc('rq_sim_access_log', { p_scenario: logSc || null, p_limit: 300 }); }
       else { if (!SC) SC = (await rpc('rq_sim_admin', {})).scenarios || []; if (!runsSc && SC.length) runsSc = SC[0].id; if (runsSc) RUNS = await rpc('rq_sim_runs_open', { p_scenario: runsSc }); }
     } catch (e) { el.innerHTML = `<div class="notice">${H(e.message)}</div>`; return; }
     if (tab === 'wait') badge(Q.length);
@@ -22,8 +24,8 @@ window.RQSimTeach = (function () {
     el.innerHTML = `<div class="page-head"><div><div class="eyebrow">SIMULACE / VEDENÍ</div><h1>Posuzování a zásahy</h1>
         <p>Co studenti odeslali k posouzení, a ruční události, které můžete poslat do běžících průchodů. Jména studentů vidí jen správci.</p></div>
         <div class="head-actions"><button class="btn" data-refresh>⟳ Obnovit</button></div></div>
-      <div class="se-tabs">${[['wait', `Čeká na posouzení (${Q.length})`], ['done', 'Posouzené (14 dní)'], ['man', 'Ruční zásahy']].map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-ttab="${k}">${l}</button>`).join('')}</div>
-      ${tab === 'wait' ? queue(Q, true) : tab === 'done' ? queue(DONE, false) : manual()}`;
+      <div class="se-tabs">${[['wait', `Čeká na posouzení (${Q.length})`], ['done', 'Posouzené (14 dní)'], ['man', 'Ruční zásahy'], ['audit', 'Přístupy a úniky']].map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-ttab="${k}">${l}</button>`).join('')}</div>
+      ${tab === 'wait' ? queue(Q, true) : tab === 'done' ? queue(DONE, false) : tab === 'audit' ? audit() : manual()}`;
     Object.entries(keepComments).forEach(([k, v]) => { const t = el.querySelector(`[data-vc="${k}"]`); if (t) t.value = v; });
     bind(el);
   }
@@ -59,7 +61,32 @@ window.RQSimTeach = (function () {
         <button class="btn accent" data-msend>Poslat vybraným (${sel.size})</button> <span class="fine">Student událost dostane do 15 s, pokud má simulaci otevřenou, jinak při dalším otevření.</span></div>` : ''}</div>`;
   }
 
+  // ---------- přístupy a dohledání úniku ----------
+  // neviditelné označení: U+2060, 32× U+200B (0) / U+200C (1), U+2060 → 8 hex znaků
+  function decodeMarks(t) {
+    const out = new Set(), re = /\u2060([\u200b\u200c]{32})\u2060/g; let m;
+    while ((m = re.exec(t))) { let v = 0; for (const ch of m[1]) v = (v * 2) + (ch === '\u200c' ? 1 : 0); out.add(v.toString(16).padStart(8, '0')); }
+    return [...out];
+  }
+  function audit() {
+    return `<div class="st-man"><h3>Dohledat únik</h3>
+      <p class="fine">Každý účet dostává texty scénáře s neviditelným označením (úvod, zprávy, vysvětlení v rozboru). Když se text scénáře objeví mimo aplikaci, vložte ho sem – označení se přečte a ukáže, ze kterého účtu kopie pochází. Funguje u zkopírovaného textu, ne u snímku obrazovky nebo přepsaného textu.</p>
+      <textarea class="textarea" rows="4" id="trText" placeholder="Vložte zkopírovaný text scénáře…"></textarea>
+      <p><button class="btn accent" data-trace>Dohledat</button></p>
+      ${TRACE ? (TRACE.length ? `<table class="se-tbl"><tr><th>Účet</th><th>Scénář</th><th>Načteno</th></tr>${TRACE.map(x => `<tr><td><b>${H(x.username)}</b> <span class="fine">${H(x.role)}</span></td><td>${H(x.scenario)}</td><td class="fine">${x.loads ? `${x.loads}× · poprvé ${H(when(x.first))} · naposledy ${H(when(x.last))}` : 'v záznamu přístupů není'}</td></tr>`).join('')}</table>`
+        : '<p class="notice">V textu není žádné rozpoznatelné označení (mohl být přepsaný, upravený nebo jde jen o část bez označených pasáží).</p>') : ''}
+      <h3>Záznam přístupů</h3>
+      <label class="form-field" style="max-width:420px"><span>Scénář</span><select class="select" data-lsc><option value="">Všechny</option>${(SC || []).map(s => `<option value="${H(s.id)}"${s.id === logSc ? ' selected' : ''}>${H(s.title)}</option>`).join('')}</select></label>
+      <p class="fine">Kdo si kdy scénář načetl (nejvýš jeden záznam za 10 minut na účet a scénář). Posledních 300 záznamů.</p>
+      <table class="se-tbl"><tr><th>Kdy</th><th>Účet</th><th>Scénář</th><th>Ve cvičení</th></tr>${LOG.map(l => `<tr><td class="fine">${H(when(l.at))}</td><td>${H(l.username || '?')} <span class="fine">${H(l.role || '')}</span></td><td>${H(l.scenario || l.scenario_id)}</td><td class="fine">${l.term_id ? 'ano' : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="fine">Zatím žádné záznamy.</td></tr>'}</table></div>`;
+  }
   function bind(el) {
+    el.querySelector('[data-lsc]')?.addEventListener('change', e => { logSc = e.target.value; render(); });
+    el.querySelector('[data-trace]')?.addEventListener('click', async () => {
+      const codes = decodeMarks(el.querySelector('#trText').value); TRACE = [];
+      for (const c of codes) { try { TRACE.push(...await rpc('rq_sim_trace', { p_code: c })); } catch (x) { toast(x.message, true); } }
+      render();
+    });
     el.querySelector('[data-refresh]').onclick = () => { SC = null; render(); };
     el.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { tab = b.dataset.ttab; render(); });
     el.querySelectorAll('[data-decide]').forEach(b => b.onclick = async () => {
