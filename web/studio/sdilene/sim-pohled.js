@@ -211,6 +211,7 @@
   // ---------- celá stránka průchodu ----------
   // o: { title, status, moduleLabel, area, open, view, kind, jf, doc, debug (HTML ladicí lišty), preview }
   function waitBanner(def, st) {
+    if (st.tpause) return '<div class="sim-wait hold"><b>Vyučující simulaci pozastavil.</b> Čas stojí a úkony počkají, než ji znovu spustí.</div>';
     const W = RQSim.waiting ? RQSim.waiting(st) : []; if (!W.length) return '';
     const hold = W.some(r => r.hold);
     return `<div class="sim-wait${hold ? ' hold' : ''}"><b>Čeká na posouzení vyučujícím:</b> ${W.map(r => H(T(def, st, (def.actions || []).find(a => a.id === r.action)?.label || r.action))).join(', ')}.

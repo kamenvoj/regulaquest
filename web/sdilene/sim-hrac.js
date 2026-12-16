@@ -182,7 +182,8 @@
       (u.interventions || []).forEach(x => { if (!(st.ivDone || []).includes(x.id)) { st = RQSim.manual(def, st, x.event_id, x.note); st.ivDone = [...(st.ivDone || []), x.id]; } is.push(x.id); });
       if (!rs.length && !is.length) return;
       const n0 = P.st.inbox.length; P.st = st; if (st.inbox.length > n0) P.vo.open = st.inbox.length - 1;
-      toast(rs.length ? 'Vyučující posoudil(a) vaši práci – podívejte se do zpráv.' : 'Přišla nová zpráva od vyučujícího.');
+      const ev = (u.interventions || []).map(x => x.event_id);
+      toast(rs.length ? 'Vyučující posoudil(a) vaši práci – podívejte se do zpráv.' : ev.includes('_pause') ? 'Vyučující simulaci pozastavil.' : ev.includes('_resume') ? 'Simulace znovu běží.' : 'Přišla nová zpráva od vyučujícího.');
       await save(); if (o.ack) o.ack(rs, is).catch(() => {});
       if (P.st.ended) return finish();
       paint(); if (!P.timer) run();

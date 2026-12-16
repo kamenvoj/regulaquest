@@ -1,5 +1,13 @@
 # Změny
 
+## 0.50.0 – 2026-12-16 · Živý panel vyučujícího
+- Cvičení → **● Živě**: během termínu přehled všech účastníků (u týmových cvičení týmů) s přihlašovacími kódy –
+  hraje / nečinný 5+ min / pozastaveno / odevzdáno / nezačal, den simulace, fáze, ukazatele, poslední krok, kdo
+  v týmu řídí, co čeká na posouzení, nepřevzaté zásahy. Obnova každých 10 s, souhrn nahoře, odkaz do fronty posouzení.
+- Akce pro vybrané: **zpráva** od vyučujícího, **pozastavit / spustit** (stojí čas i úkony, student vidí proč),
+  **ruční událost** scénáře. Termín: +10 minut, ukončit, otevřít, promítnout kód.
+- Migrace 38_simulace_zivy_panel.sql.
+
 ## 0.49.0 – 2026-12-16 · Týmy
 - **Stálé týmy v paralelce:** student založí tým v Simulacích (automatický název bez jmen, např. „Tým Argon“, a kód),
   ostatní se přidají kódem (nejvýš 8 členů); tým vydrží přes semestr. Studenti se vidí jen pod přihlašovacím kódem.

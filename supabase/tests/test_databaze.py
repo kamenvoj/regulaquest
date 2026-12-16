@@ -913,6 +913,24 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(len(self.call('rq_sim_teams_admin', str(self.group))[0]['members']), 1)
         self.as_user(STUDENT); self.call('rq_sim_team_leave'); self.assertIsNone(self.call('rq_sim_team_mine'))
 
+    def test_sim_live(self):
+        self.as_user(ADMIN)
+        sid = self.call('rq_sim_save_scenario', None, {'definition': {'title': 'Živě', 'module': 'vigilance', 'actions': [{'id': 'a', 'label': 'A'}]}})
+        self.call('rq_sim_save_scenario', sid, {'status': 'ready'})
+        ex = str(self.call('rq_sim_exercise_save', None, {'title': 'Živé', 'scenarios': [sid]}))
+        t1 = self.call('rq_sim_term_save', None, {'exercise_id': ex, 'group_id': str(self.group), 'opens_at': '2000-01-01T00:00:00Z', 'closes_at': '2999-01-01T00:00:00Z'})
+        self.as_user(STUDENT)
+        run = str(self.call('rq_sim_save_run', sid, None, {'t': 30, 'stage': 's1', 'vars': {'body': 3}, 'log': [{'t': 30, 'kind': 'act', 'text': 'Krok'}]}, None, t1))
+        self.as_user(ADMIN)
+        L = {r['username']: r for r in self.call('rq_sim_live', t1)['rows']}
+        self.assertEqual((L['rq-aaa111']['run']['t'], L['rq-aaa111']['run']['last']['text'], L['rq-aaa111']['run']['vars']['body']), (30, 'Krok', 3))
+        self.assertIsNone(L['rq-bbb222']['run'])
+        with self.assertRaises(psycopg.Error) as e: self.con.execute("select rq_sim_intervene(%s::uuid[], '_msg', '')", ([run],))
+        self.assertIn('text zprávy', str(e.exception)); self.con.rollback() if not self.con.autocommit else None
+        self.assertEqual(self.con.execute("select rq_sim_intervene(%s::uuid[], '_pause', '')", ([run],)).fetchone()[0], 1)
+        self.assertEqual(self.call('rq_sim_live', t1)['rows'][0]['run']['pending'], 1)
+        self.as_user(STUDENT); self.fails('', 'rq_sim_live', t1)
+
     def test_simulations(self):
         self.as_user(ADMIN)
         adm = self.call('rq_sim_admin')

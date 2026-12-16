@@ -35,7 +35,7 @@ window.RQSimEx = (function () {
     el.querySelector('[data-teams]').onclick = () => { view = 'teams'; render(); };
     el.querySelector('[data-new]').onclick = async () => {
       try { const id = await rpc('rq_sim_exercise_save', { p_id: null, p_patch: { title: 'Nové cvičení' } }); await load(); cur = D.exercises.find(e => e.id === id); view = 'detail'; sub = 'set'; render(); } catch (e) { toast(e.message, true); } };
-    el.querySelectorAll('[data-open]').forEach(c => { const go = () => { cur = D.exercises.find(e => e.id === c.dataset.open); view = 'detail'; sub = cur.terms.length ? 'terms' : 'set'; R = null; render(); };
+    el.querySelectorAll('[data-open]').forEach(c => { const go = () => { cur = D.exercises.find(e => e.id === c.dataset.open); view = 'detail'; sub = !cur.terms.length ? 'set' : cur.terms.some(t => stateOf(t) === 'open') ? 'live' : 'terms'; R = null; lvTerm = null; render(); };
       c.onclick = go; c.onkeydown = e => { if (e.key === 'Enter') go(); }; });
   }
 
@@ -45,15 +45,16 @@ window.RQSimEx = (function () {
     el.innerHTML = `<div class="page-head"><div><div class="eyebrow">SIMULACE / CVIČENÍ</div><h1>${H(e.title)}</h1>${e.archived ? '<span class="tag">archiv</span>' : ''}</div>
         <div class="head-actions"><button class="btn" data-back>← Seznam</button><button class="btn" data-copy title="Nastavení bez termínů – např. na další semestr">Kopírovat</button>
         <button class="btn" data-arch>${e.archived ? 'Obnovit z archivu' : 'Archivovat'}</button><button class="btn danger" data-del>Smazat</button></div></div>
-      <div class="se-tabs">${[['set', 'Nastavení'], ['terms', `Termíny (${e.terms.length})`], ['res', 'Výsledky']].map(([k, l]) => `<button class="${k === sub ? 'on' : ''}" data-sub="${k}">${l}</button>`).join('')}</div>
-      <div id="exBody">${sub === 'set' ? settings(e) : sub === 'terms' ? terms(e) : '<p class="fine">Načítám výsledky…</p>'}</div>`;
+      <div class="se-tabs">${[['live', '● Živě'], ['set', 'Nastavení'], ['terms', `Termíny (${e.terms.length})`], ['res', 'Výsledky']].map(([k, l]) => `<button class="${k === sub ? 'on' : ''}" data-sub="${k}">${l}</button>`).join('')}</div>
+      <div id="exBody">${sub === 'set' ? settings(e) : sub === 'terms' ? terms(e) : '<p class="fine">Načítám…</p>'}</div>`;
     el.querySelector('[data-back]').onclick = () => { if (dirty && !confirm('Neuložené změny nastavení se ztratí. Pokračovat?')) return; dirty = false; view = 'list'; cur = null; render(); };
     el.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { if (dirty && !confirm('Neuložené změny nastavení se ztratí. Pokračovat?')) return; dirty = false; sub = b.dataset.sub; render(); });
     el.querySelector('[data-copy]').onclick = async () => { try { const id = await rpc('rq_sim_exercise_copy', { p_id: e.id }); await load(); cur = D.exercises.find(x => x.id === id); sub = 'set'; toast('Zkopírováno – doplňte termíny.'); render(); } catch (x) { toast(x.message, true); } };
     el.querySelector('[data-arch]').onclick = () => save({ archived: !e.archived });
     el.querySelector('[data-del]').onclick = async () => { if (!confirm(`Smazat cvičení „${e.title}“ včetně termínů?`)) return;
       try { await rpc('rq_sim_exercise_delete', { p_id: e.id }); await load(); view = 'list'; cur = null; render(); } catch (x) { toast(x.message, true); } };
-    if (sub === 'set') bindSettings(el, e); else if (sub === 'terms') bindTerms(el, e); else results(el.querySelector('#exBody'), e);
+    if (lvTimer && sub !== 'live') { clearInterval(lvTimer); lvTimer = null; }
+    if (sub === 'set') bindSettings(el, e); else if (sub === 'terms') bindTerms(el, e); else if (sub === 'live') live(el.querySelector('#exBody'), e); else results(el.querySelector('#exBody'), e);
   }
   async function save(patch, msg) {
     try { await rpc('rq_sim_exercise_save', { p_id: cur.id, p_patch: patch }); dirty = false; await load(); toast(msg || 'Uloženo.'); render(); } catch (x) { toast(x.message, true); }
@@ -155,6 +156,72 @@ window.RQSimEx = (function () {
     el.querySelectorAll('[data-mv]').forEach(s => s.onchange = () => { if (!s.value) return; op({ p_op: 'move', p_team: s.value === '-' ? null : s.value, p_user: s.dataset.mv, p_group: null }); });
     el.querySelectorAll('[data-tdel2]').forEach(b => b.onclick = () => { if (confirm('Rozpustit tým? Členové budou bez týmu.')) op({ p_op: 'delete', p_team: b.dataset.tdel2, p_user: null, p_group: null }); });
     el.querySelector('[data-tadd]').onclick = () => op({ p_op: 'create', p_team: null, p_user: null, p_group: tGroup });
+  }
+
+  // ---------- živý panel (obnova po 10 s) ----------
+  let LV = null, lvTerm = null, lvTimer = null, lvSel = new Set();
+  const ago = t => { const m = Math.round((Date.now() - +new Date(t)) / 60000); return m < 1 ? 'teď' : m < 60 ? `před ${m} min` : `před ${Math.round(m / 60)} h`; };
+  async function live(el, e) {
+    if (!e.terms.length) { el.innerHTML = '<p class="notice">Cvičení nemá termín (Termíny).</p>'; return; }
+    if (!lvTerm || !e.terms.some(t => t.id === lvTerm)) { const o = e.terms.find(t => stateOf(t) === 'open') || e.terms.find(t => stateOf(t) === 'upcoming') || e.terms[e.terms.length - 1]; lvTerm = o.id; }
+    if (!DEFS) { try { const a = await rpc('rq_sim_admin', {}); DEFS = Object.fromEntries(a.scenarios.map(s => [s.id, s.definition])); } catch (x) { toast(x.message, true); } }
+    const T = e.terms.find(t => t.id === lvTerm), evs = [...new Map(e.scenarios.flatMap(id => (DEFS?.[id]?.events || []).filter(x => x.manual).map(x => [x.id, x.label || x.id]))).entries()];
+    el.innerHTML = `<div class="lv-bar"><label>Termín <select class="select" data-lvt>${e.terms.map(t => `<option value="${t.id}"${t.id === lvTerm ? ' selected' : ''}>${H(t.group || t.label || 'termín')} · ${H(when(t.opens_at))}${stateOf(t) === 'open' ? ' · probíhá' : ''}</option>`).join('')}</select></label>
+        <span id="lvLeft" class="fine"></span><button class="btn tiny" data-ext>+10 min</button>${stateOf(T) === 'open' ? '<button class="btn tiny" data-lvstop>Ukončit termín</button>' : '<button class="btn tiny accent" data-lvopen>Otevřít teď</button>'}
+        <span class="fine">kód <b class="ex-code">${H(T.code)}</b></span><button class="btn tiny" data-lvshow>Promítnout kód</button></div>
+      <div id="lvSum" class="lv-sum"></div>
+      <div class="lv-tools"><button class="btn tiny" data-selall>Vybrat všechny hrající</button><button class="btn tiny" data-selnone>Zrušit výběr</button> <span class="fine" id="lvSelN"></span>
+        <textarea class="textarea" id="lvMsg" rows="1" placeholder="Zpráva vybraným (přijde jako zpráva od vyučujícího)"></textarea><button class="btn tiny accent" data-lvmsg>Poslat zprávu</button>
+        <button class="btn tiny" data-lvpause>Pozastavit</button><button class="btn tiny" data-lvresume>Spustit</button>
+        ${evs.length ? `<select class="select" id="lvEv">${evs.map(([id, l]) => `<option value="${H(id)}">${H(l)}</option>`).join('')}</select><button class="btn tiny" data-lvev>Poslat událost</button>` : ''}</div>
+      <div id="lvGrid" class="lv-grid"><p class="fine">Načítám…</p></div>`;
+    el.querySelector('[data-lvt]').onchange = ev => { lvTerm = +ev.target.value; lvSel.clear(); live(el, e); };
+    const tput = async (patch, msg) => { try { await rpc('rq_sim_term_save', { p_id: lvTerm, p_patch: patch }); await load(); toast(msg); live(el, cur); } catch (x) { toast(x.message, true); } };
+    el.querySelector('[data-ext]').onclick = () => tput({ closes_at: new Date(Math.max(Date.now(), +new Date(T.closes_at)) + 10 * 60000).toISOString() }, 'Termín prodloužen o 10 minut.');
+    el.querySelector('[data-lvstop]')?.addEventListener('click', () => { if (confirm('Ukončit termín teď? Rozpracované pokusy půjde uložit ještě 15 minut.')) tput({ closes_at: new Date().toISOString() }, 'Termín je ukončený.'); });
+    el.querySelector('[data-lvopen]')?.addEventListener('click', () => { const dur = Math.max(30 * 60000, +new Date(T.closes_at) - +new Date(T.opens_at)); tput({ opens_at: new Date().toISOString(), closes_at: new Date(Date.now() + dur).toISOString() }, 'Termín je otevřený.'); });
+    el.querySelector('[data-lvshow]').onclick = () => showCode(T.code, T);
+    const send = async (ev, note, msg) => { if (!lvSel.size) { toast('Vyberte aspoň jeden průchod.', true); return false; }
+      try { const n = await rpc('rq_sim_intervene', { p_runs: [...lvSel], p_event: ev, p_note: note || '' }); toast(`${msg} (${n})`); refresh(el, e); return true; } catch (x) { toast(x.message, true); return false; } };
+    el.querySelector('[data-lvmsg]').onclick = async () => { const t = el.querySelector('#lvMsg').value.trim(); if (!t) { toast('Napište text zprávy.', true); return; } if (await send('_msg', t, 'Zpráva odeslána')) el.querySelector('#lvMsg').value = ''; };
+    el.querySelector('[data-lvpause]').onclick = () => send('_pause', '', 'Pozastaveno');
+    el.querySelector('[data-lvresume]').onclick = () => send('_resume', '', 'Spuštěno');
+    el.querySelector('[data-lvev]')?.addEventListener('click', () => send(el.querySelector('#lvEv').value, '', 'Událost odeslána'));
+    el.querySelector('[data-selall]').onclick = () => { (LV?.rows || []).forEach(r => { if (r.run && !r.run.finished_at) lvSel.add(r.run.id); }); draw(el, e); };
+    el.querySelector('[data-selnone]').onclick = () => { lvSel.clear(); draw(el, e); };
+    await refresh(el, e);
+    if (lvTimer) clearInterval(lvTimer);
+    lvTimer = setInterval(() => { if (!el.isConnected || sub !== 'live' || view !== 'detail') { clearInterval(lvTimer); lvTimer = null; return; } if (!document.hidden) refresh(el, e); }, 10000);
+  }
+  async function refresh(el, e) { try { LV = await rpc('rq_sim_live', { p_term: lvTerm }); } catch (x) { return; } draw(el, e); }
+  function draw(el, e) {
+    if (!LV || !el.isConnected) return;
+    const T = LV.term, left = Math.round((+new Date(T.closes_at) - Date.now()) / 60000), now = Date.now();
+    const lt = el.querySelector('#lvLeft'); if (lt) lt.textContent = left <= 0 ? 'termín skončil' : left > 24 * 60 ? `konec ${when(T.closes_at)}` : `do konce ${left >= 90 ? Math.round(left / 60) + ' h' : left + ' min'}`;
+    const G = [], seen = new Map();          // týmy: jedna karta na tým
+    LV.rows.forEach(r => { const k = LV.mode === 'team' && r.team_id ? r.team_id : r.user_id;
+      if (!seen.has(k)) { seen.set(k, { key: k, team: LV.mode === 'team' ? r.team : null, members: [], run: r.run, runs: r.runs, guest: r.guest }); G.push(seen.get(k)); }
+      seen.get(k).members.push(r.username + (r.guest ? ' (host)' : '')); });
+    const st = g => { const r = g.run; if (!r) return 'none'; if (r.finished_at) return 'done'; if (r.tpause) return 'paused'; if (now - +new Date(r.updated_at) > 5 * 60000) return 'idle'; return 'play'; };
+    const ORD = { play: 0, idle: 1, paused: 2, done: 3, none: 4 }; G.sort((x, y) => ORD[st(x)] - ORD[st(y)]);
+    const cnt = k => G.filter(g => st(g) === k).length, wait = G.reduce((a, g) => a + (g.run && !g.run.finished_at ? g.run.waiting : 0), 0);
+    el.querySelector('#lvSum').innerHTML = `<span class="lv-k play">hraje <b>${cnt('play')}</b></span><span class="lv-k idle">nečinných 5+ min <b>${cnt('idle')}</b></span><span class="lv-k paused">pozastaveno <b>${cnt('paused')}</b></span><span class="lv-k done">odevzdalo <b>${cnt('done')}</b></span><span class="lv-k none">nezačalo <b>${cnt('none')}</b></span>${wait ? `<span class="lv-k wait">čeká na posouzení <b>${wait}</b> <a href="#" data-goq>otevřít frontu</a></span>` : ''}<span class="fine">obnoveno ${new Date(LV.now).toLocaleTimeString('cs-CZ')}</span>`;
+    el.querySelector('[data-goq]')?.addEventListener('click', ev => { ev.preventDefault(); document.querySelector('.nav-item[data-page=simteach]')?.click(); });
+    const SL = { none: 'nezačal(a)', play: 'hraje', idle: 'nečinný', paused: 'pozastaveno', done: 'odevzdáno' };
+    el.querySelector('#lvGrid').innerHTML = G.map(g => { const r = g.run, s = st(g), def = r ? DEFS?.[r.scenario_id] : null;
+      const ind = def && r && r.vars ? (def.indicators || []).filter(i => i.visible !== false).map(i => `<span>${H(i.label || i.var)} <b>${Number(r.vars[i.var] ?? i.start ?? 0).toLocaleString('cs-CZ')}${i.unit ? ' ' + H(i.unit) : ''}</b></span>`).join('') : '';
+      const stg = def && r && r.stage ? (def.stages || []).find(x => x.id === r.stage)?.label : '';
+      return `<article class="lv-card ${s}">${r && !r.finished_at ? `<input type="checkbox" data-lvsel="${H(r.id)}"${lvSel.has(r.id) ? ' checked' : ''} aria-label="vybrat">` : ''}
+        <div class="lv-n"><b>${H(g.team || g.members[0])}</b>${g.team ? `<div class="fine">${g.members.map(H).join(', ')}</div>` : g.guest ? ' <span class="tag">host</span>' : ''}</div>
+        <div class="lv-s"><span class="tag ${s === 'play' ? 'good' : s === 'idle' || s === 'paused' ? 'warn' : ''}">${SL[s]}</span>${r ? ` <span class="fine">${r.attempt || 1}. pokus</span>` : ''}</div>
+        ${r ? `<div class="lv-c">${def ? H(RQSim.clock(def, Number(r.t) || 0)) : ''}${stg ? ' · ' + H(stg) : ''}${r.finished_at && r.result ? ` · <b>${r.result.pct ?? '—'} %</b>` : ''}</div>
+          ${ind ? `<div class="lv-ind">${ind}</div>` : ''}
+          ${r.last && !r.finished_at ? `<div class="lv-last">${H(String(r.last.text || '').slice(0, 110))}</div>` : ''}
+          <div class="fine">${r.finished_at ? 'odevzdáno ' + H(ago(r.finished_at)) : 'naposledy ' + H(ago(r.updated_at))}${r.driver && LV.mode === 'team' && !r.finished_at ? ' · řídí ' + H(r.driver) : ''}</div>
+          ${r.waiting && !r.finished_at ? `<div class="lv-b wait">čeká na posouzení: ${r.waiting}</div>` : ''}${r.pending ? `<div class="lv-b">zásah zatím nepřevzat: ${r.pending}</div>` : ''}` : ''}</article>`; }).join('') || '<p class="fine">V termínu nejsou žádní účastníci.</p>';
+    const upd = () => { const n = el.querySelector('#lvSelN'); if (n) n.textContent = lvSel.size ? `vybráno ${lvSel.size}` : ''; };
+    el.querySelectorAll('[data-lvsel]').forEach(cb => cb.onchange = () => { cb.checked ? lvSel.add(cb.dataset.lvsel) : lvSel.delete(cb.dataset.lvsel); upd(); });
+    upd();
   }
 
   // ---------- výsledky ----------

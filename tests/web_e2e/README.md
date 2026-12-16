@@ -32,6 +32,7 @@ python3 tests/web_e2e/test_sim_sprava.py # správa ZP: personál a historie kus�
 python3 tests/web_e2e/test_sim_posuzovani.py # zpětná vazba po akci, posouzení vyučujícím (fronta ve Studiu, verdikt, převzetí), ruční zásahy, zkušební průchod
 python3 tests/web_e2e/test_sim_cviceni.py # cvičení: nastavení, termíny po paralelkách, kód pro hosta, pokus studenta, skryté výsledky, procvičování, výsledky ve Studiu
 python3 tests/web_e2e/test_sim_tymy.py # týmy: založení a přidání kódem, společný průchod, sledování a převzetí řízení, odevzdání, týmy a výsledky ve Studiu
+python3 tests/web_e2e/test_sim_zivy.py # živý panel: stavy účastníků, zpráva, pozastavení a spuštění, ruční událost, prodloužení termínu
 ```
 
 `test_import.py` naimportuje celé MDR (soubor `podklady/MDR_CS_20260719.html`, v gitu není) a pak upravenou kopii

@@ -341,7 +341,7 @@
     effects(def, st, v);
     return true;
   }
-  const holding = st => Object.values(st.reviews || {}).some(r => r.status === 'wait' && r.hold);
+  const holding = st => !!st.tpause || Object.values(st.reviews || {}).some(r => r.status === 'wait' && r.hold);
   const inStage = (x, st) => !x.stages?.length || x.stages.includes(st.stage);
   const live = def => (def.time?.mode || 'step') === 'live';
   // naplánuje události s pevným časem / oknem (při startu) a „after“ (jakmile nastane kotva)
@@ -434,7 +434,7 @@
   function actions(def, st) { CTX.def = def; CTX.st = st;
     return (def.actions || []).filter(a => inStage(a, st)).filter(a => a.repeat || (st.done[a.id] == null && !st.pending.some(p => p.id === a.id)))
       .filter(a => !(live(def) && a.id === (def.time?.wait_action || 'a_wait')))
-      .map(a => ({ a, ok: !st.ended && st.phase === 'run' && !holding(st) && test(a.when, st), need: st.phase === 'prep' ? 'Nejdřív se seznamte s podklady.' : holding(st) ? 'Čekáte na vyjádření vyučujícího.' : (a.need || '') }));
+      .map(a => ({ a, ok: !st.ended && st.phase === 'run' && !holding(st) && test(a.when, st), need: st.phase === 'prep' ? 'Nejdřív se seznamte s podklady.' : holding(st) ? (st.tpause ? 'Vyučující simulaci pozastavil.' : 'Čekáte na vyjádření vyučujícího.') : (a.need || '') }));
   }
   // Provede akci; payload = {choice:id} nebo {form:{pole:hodnota}}. V běžícím čase akce s délkou běží souběžně.
   function act(def, st0, id, payload) { CTX.def = def;
@@ -442,7 +442,7 @@
     const a = (def.actions || []).find(x => x.id === id); if (!a) throw new Error('Neznámá akce ' + id);
     let st = clone(st0); if (st.ended) return st;
     if (st.phase !== 'run') throw new Error('Simulace ještě nezačala.');
-    if (holding(st)) throw new Error('Čekáte na vyjádření vyučujícího.');
+    if (holding(st)) throw new Error(st.tpause ? 'Vyučující simulaci pozastavil.' : 'Čekáte na vyjádření vyučujícího.');
     if (!inStage(a, st) || !test(a.when, st) || (!a.repeat && (st.done[a.id] != null || st.pending.some(p => p.id === a.id)))) throw new Error('Akce teď není dostupná.');
     let text = a.label;
     if (a.choice) {
@@ -481,7 +481,12 @@
   function verdict(def, st0, key, vid, comment) { CTX.def = def; const st = clone(st0); CTX.st = st;
     if (!verdictApply(def, st, key, vid, comment, 'teacher')) return st; settle(def, st); return st; }
   // ruční událost (pošle vyučující); note = volitelná poznámka studentovi
+  // zvláštní zásahy z živého panelu: _msg (jen zpráva), _pause / _resume (vyučující pozastaví a pustí čas i úkony)
   function manual(def, st0, eid, msg) { CTX.def = def; const st = clone(st0); CTX.st = st; if (st.ended) return st;
+    const stamp = '@' + Math.round(st.t * 100) + '-' + st.log.length;
+    if (eid === '_msg') { if (msg) note(st, '_m:msg' + stamp, { from: 'Vyučující', kind: 'Vyučující', subject: 'Zpráva od vyučujícího', body: msg }); return st; }
+    if (eid === '_pause' || eid === '_resume') { st.tpause = eid === '_pause'; st.log.push({ t: st.t, kind: 'teacher', text: st.tpause ? 'Vyučující simulaci pozastavil.' : 'Vyučující simulaci znovu spustil.' });
+      if (msg) note(st, '_m:p' + stamp, { from: 'Vyučující', kind: 'Vyučující', subject: 'Zpráva od vyučujícího', body: msg }); return st; }
     const e = (def.events || []).find(x => x.id === eid && x.manual); if (!e) return st;
     st.log.push({ t: st.t, kind: 'teacher', text: 'Zásah vyučujícího: ' + (e.label || e.id) });
     if (msg) note(st, '_m:' + eid + '@' + Math.round(st.t * 100), { from: 'Vyučující', kind: 'Vyučující', subject: 'Zpráva od vyučujícího', body: msg });
