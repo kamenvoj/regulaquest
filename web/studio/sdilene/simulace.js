@@ -204,8 +204,9 @@
     CTX.st = st; settle(def, st); return st;
   }
   function text(def, st, s) {
-    if (s == null || !st || !(def.roles || []).length) return s;
+    if (s == null || !st || (!(def.roles || []).length && !(def.randoms || []).length)) return s;
     return String(s).replace(/\{([a-z0-9_]+)(?:\.([a-z0-9_]+))?\}/gi, (all, role, field) => {
+      if (role === 'rnd') { const v = st.vars['rnd.' + field]; return v == null ? all : typeof v === 'number' ? v.toLocaleString('cs-CZ') : String(v); }
       if (!roleDef(def, role)) return all;
       return fmtVal(st, role, field || 'name', attr(st, role, field || 'name'));
     });
@@ -298,8 +299,20 @@
     // zástupné značky {role.pole} v textech
     const strs = []; const sw = o => { if (typeof o === 'string') strs.push(o); else if (o && typeof o === 'object') Object.values(o).forEach(sw); };
     sw([def.messages, acts, def.intro, def.role, def.rules, def.outcomes]);
-    const bad = new Set(); strs.forEach(t => (t.match(/\{[a-z0-9_]+\.[a-z0-9_]+\}/gi) || []).forEach(m => { const r = m.slice(1).split('.')[0]; if (!roles.has(r)) bad.add(m); }));
-    bad.forEach(m => err.push(`Text obsahuje značku ${m}, ale taková role není.`));
+    const rids = new Set((def.randoms || []).map(r => r.id));
+    const bad = new Set(); strs.forEach(t => (t.match(/\{[a-z0-9_]+\.[a-z0-9_]+\}/gi) || []).forEach(m => { const [r, f] = m.slice(1, -1).split('.'); if (r === 'rnd' ? !rids.has(f) : !roles.has(r)) bad.add(m); }));
+    bad.forEach(m => err.push(m.startsWith('{rnd.') ? `Text obsahuje značku ${m}, ale taková náhodná hodnota není.` : `Text obsahuje značku ${m}, ale taková role není.`));
+    // náhodné hodnoty
+    const rs = new Set();
+    (def.randoms || []).forEach((r, i) => { const w = `Náhodná hodnota ${r.id || '#' + (i + 1)}`;
+      if (!r.id || !/^[a-z0-9_]+$/i.test(r.id)) err.push(`${w}: id smí obsahovat jen písmena bez diakritiky, číslice a _.`); else if (rs.has(r.id)) err.push(`${w}: id se opakuje.`); else rs.add(r.id);
+      if (r.type === 'range') { if (!(Number(r.max) >= Number(r.min))) err.push(`${w}: horní mez musí být aspoň dolní.`); if (r.step != null && !(Number(r.step) > 0)) err.push(`${w}: krok musí být kladný.`); }
+      else if (!(r.options || []).filter(Boolean).length) err.push(`${w}: chybí možnosti, ze kterých se vybírá.`); });
+    // zámky akcí a cykly v návaznostech událostí
+    walk(def, o => { (o.lock || []).concat(o.unlock || []).forEach(id => { if (!acts.some(a => a.id === id)) err.push(`Efekt uzamčení odkazuje na neznámou akci „${id}“.`); }); });
+    const evs = def.events || [], E = Object.fromEntries(evs.map(e => [e.id, e])), vis = {};
+    const cyc = id => { if (vis[id] === 1) return true; if (vis[id] === 2) return false; vis[id] = 1; const n = E[id]?.after?.event; const r = n && E[n] ? cyc(n) : false; vis[id] = 2; return r; };
+    const cy = evs.filter(e => e.after?.event && cyc(e.id)); if (cy.length) err.push(`Události se navzájem čekají jedna na druhou (cyklus v návaznostech): ${[...new Set(cy.map(e => e.id))].join(', ')} – žádná z nich nikdy nenastane.`);
     return err;
   }
 
@@ -315,6 +328,8 @@
     if (b.wset) Object.entries(b.wset).forEach(([k, v]) => { (st.wset = st.wset || {})[k] = v; });
     if (b.goto && b.goto !== st.stage) { st.stage = b.goto; const sg = (def.stages || []).find(x => x.id === b.goto); st.log.push({ t: st.t, kind: 'stage', text: 'Fáze: ' + (sg?.label || b.goto) }); }
     deliver(def, st, b.messages);
+    if ((b.lock || []).length) { st.locked = [...new Set([...(st.locked || []), ...b.lock])]; }
+    if ((b.unlock || []).length) st.locked = (st.locked || []).filter(x => !b.unlock.includes(x));
     if (b.end && !st.ended) { st.ended = true; st.phase = 'end'; st.log.push({ t: st.t, kind: 'end', text: b.end_text || 'Simulace skončila.' }); }
   }
   // zpětná vazba hned po akci: první položka a.feedback, jejíž podmínka platí (sankce = efekty)
@@ -408,9 +423,20 @@
       vars: {}, done: {}, fired: {}, inbox: [], log: [], ended: false, stage: def.stages?.[0]?.id || null, cast: {}, wset: {}, det: {}, revealed: {} };
     castRoles(def, st);
     (def.indicators || []).forEach(i => { if (i.var) st.vars[i.var] = Number(i.start) || 0; });
+    rollRandoms(def, st);
     deliver(def, st, def.prep_messages);
     if (live(def) && def.time?.prep_minutes > 0) { st.phase = 'prep'; st.prep_ms = def.time.prep_minutes * 60000; return st; }
     return begin(def, st);
+  }
+  // náhodné hodnoty scénáře (def.randoms): každý průchod / varianta jiná data; v textech {rnd.id}, v podmínkách proměnná rnd.id
+  function rollRandoms(def, st) {
+    for (const r of def.randoms || []) {
+      if (!r.id || st.vars['rnd.' + r.id] !== undefined) continue;
+      const x = rnd(st, 'rnd:' + r.id);
+      if (r.type === 'range') { const lo = Number(r.min) || 0, hi = Number(r.max ?? lo), stp = Number(r.step) || 1, n = Math.floor((hi - lo) / stp + 1e-9) + 1;
+        st.vars['rnd.' + r.id] = +(lo + Math.min(n - 1, Math.floor(x * n)) * stp).toFixed(6); }
+      else { const o = (r.options || []).filter(v => v !== '' && v != null); if (o.length) st.vars['rnd.' + r.id] = o[Math.floor(x * o.length)]; }
+    }
   }
   // konec přípravy → začíná krize
   function begin(def, st0) { CTX.def = def; CTX.st = st0 || null;
@@ -432,7 +458,7 @@
     return st;
   }
   function actions(def, st) { CTX.def = def; CTX.st = st;
-    return (def.actions || []).filter(a => inStage(a, st)).filter(a => a.repeat || (st.done[a.id] == null && !st.pending.some(p => p.id === a.id)))
+    return (def.actions || []).filter(a => inStage(a, st)).filter(a => !(st.locked || []).includes(a.id)).filter(a => a.repeat || (st.done[a.id] == null && !st.pending.some(p => p.id === a.id)))
       .filter(a => !(live(def) && a.id === (def.time?.wait_action || 'a_wait')))
       .map(a => ({ a, ok: !st.ended && st.phase === 'run' && !holding(st) && test(a.when, st), need: st.phase === 'prep' ? 'Nejdřív se seznamte s podklady.' : holding(st) ? (st.tpause ? 'Vyučující simulaci pozastavil.' : 'Čekáte na vyjádření vyučujícího.') : (a.need || '') }));
   }
@@ -443,6 +469,7 @@
     let st = clone(st0); if (st.ended) return st;
     if (st.phase !== 'run') throw new Error('Simulace ještě nezačala.');
     if (holding(st)) throw new Error(st.tpause ? 'Vyučující simulaci pozastavil.' : 'Čekáte na vyjádření vyučujícího.');
+    if ((st.locked || []).includes(id)) throw new Error('Na tuto akci už je pozdě.');
     if (!inStage(a, st) || !test(a.when, st) || (!a.repeat && (st.done[a.id] != null || st.pending.some(p => p.id === a.id)))) throw new Error('Akce teď není dostupná.');
     let text = a.label;
     if (a.choice) {

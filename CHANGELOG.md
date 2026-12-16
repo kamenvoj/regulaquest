@@ -1,5 +1,15 @@
 # Změny
 
+## 0.51.0 – 2026-12-16 · Náhodné hodnoty, lhůty, odkazy, rozbor skupiny
+- **Náhodné hodnoty** ve scénáři (výběr ze seznamu, číslo v rozmezí s krokem) – každý průchod, pokus i varianta
+  jiná data; v textech značka `{rnd.id}`, v podmínkách a hodnocení jako odpověď nebo číslo. Kontrola neznámých značek.
+- **Uzamčení akce** efektem (lhůta s důsledkem: „nestihl → akce už nejde“); kontrola odkazů na neznámé akce.
+- Kontrola **cyklů v návaznostech** událostí (události, které čekají jedna na druhou a nikdy nenastanou).
+- **Odkazy na předpisy u zpráv** – student je vidí pod zprávou, ve studentské části vedou do Legislativy.
+- Cvičení → Výsledky → **Promítnout rozbor skupiny**: anonymní souhrn (rozložení výsledků, hodnocení, pravidla,
+  která dělala potíže, s vysvětlením a předpisy, rozložení odpovědí u voleb a formulářů), i pro jeden termín.
+- Migrace 39_simulace_rozbor_skupiny.sql.
+
 ## 0.50.0 – 2026-12-16 · Živý panel vyučujícího
 - Cvičení → **● Živě**: během termínu přehled všech účastníků (u týmových cvičení týmů) s přihlašovacími kódy –
   hraje / nečinný 5+ min / pozastaveno / odevzdáno / nezačal, den simulace, fáze, ukazatele, poslední krok, kdo

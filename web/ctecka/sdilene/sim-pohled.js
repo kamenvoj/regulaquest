@@ -26,6 +26,9 @@
     return ({ name: 'Název', vyrobce: 'Výrobce', produkt: 'Druh produktu', drzitel: 'Držitel', vyrobek: 'Výrobek' })[id] || L.find(f => f.id === id)?.label || id;
   }
   const T = (def, st, s) => RQSim.text(def, st, s);
+  // odkazy zprávy na předpisy (ve studentské části vedou do Legislativy – funkce o.ref z aplikace)
+  let REF = null;
+  const refsHtml = m => (m && (m.refs || []).length) ? `<div class="sim-refs">Předpisy: ${m.refs.map(r => REF ? REF(r) : H(String(r).replace('|', ' – '))).join(' · ')}</div>` : '';
   // zprávy scénáře + zprávy vzniklé za běhu (verdikty, poznámky vyučujícího)
   const MS = (def, st) => (st && st.xmsg ? { ...(def.messages || {}), ...st.xmsg } : (def.messages || {}));
   const clock = (def, t) => RQSim.clock(def, t);
@@ -39,12 +42,12 @@
     const cur = o.open != null ? st.inbox[o.open] : null, msg = cur && MS(def, st)[cur.id];
     return `${kinds.length ? `<div class="sim-kinds"><button type="button" data-kind="" class="${o.kind ? '' : 'on'}">Vše</button>${kinds.map(k => `<button type="button" data-kind="${H(k)}" class="${o.kind === k ? 'on' : ''}">${H(k)}</button>`).join('')}</div>` : ''}
       <div class="sim-mail"><section class="sim-inbox" aria-label="Pošta"><ul>${items.map(m => { const mm = MS(def, st)[m.id] || {}; return `<li><button type="button" data-msg="${m.i}" class="${m.i === o.open ? 'on' : ''}${m.read ? '' : ' unread'}"><span class="from">${mm.kind ? `<i class="sim-kind">${H(mm.kind)}</i>` : ''}${H(T(def, st, mm.from || ''))}</span><span class="subj">${H(T(def, st, mm.subject || ''))}</span><span class="day">${H(clock(def, m.t))}</span></button></li>`; }).join('') || '<li class="muted" style="padding:8px">Zatím nic.</li>'}</ul></section>
-      <section class="sim-msg" aria-label="Zpráva">${msg ? `<div class="sim-msg-h"><div class="from">${H(T(def, st, msg.from || ''))}</div><h2>${H(T(def, st, msg.subject || ''))}</h2><div class="muted">${H(clock(def, cur.t))}</div></div><div class="sim-body">${textHtml(T(def, st, msg.body))}</div>` : '<p class="muted">Vyberte zprávu.</p>'}</section></div>`;
+      <section class="sim-msg" aria-label="Zpráva">${msg ? `<div class="sim-msg-h"><div class="from">${H(T(def, st, msg.from || ''))}</div><h2>${H(T(def, st, msg.subject || ''))}</h2><div class="muted">${H(clock(def, cur.t))}</div></div><div class="sim-body">${textHtml(T(def, st, msg.body))}</div>${refsHtml(msg)}` : '<p class="muted">Vyberte zprávu.</p>'}</section></div>`;
   }
   function docs(def, st, o) {
     const ids = (def.prep_messages || []).filter(id => MS(def, st)[id]), cur = o.doc && ids.includes(o.doc) ? o.doc : ids[0], m = cur && MS(def, st)[cur];
     return `<div class="sim-mail"><section class="sim-inbox"><ul>${ids.map(id => `<li><button type="button" data-doc="${H(id)}" class="${id === cur ? 'on' : ''}"><span class="subj">${H(T(def, st, MS(def, st)[id].subject || id))}</span><span class="from">${H(T(def, st, MS(def, st)[id].from || ''))}</span></button></li>`).join('') || '<li class="muted" style="padding:8px">Žádné dokumenty.</li>'}</ul></section>
-      <section class="sim-msg">${m ? `<div class="sim-msg-h"><h2>${H(T(def, st, m.subject || ''))}</h2><div class="muted">${H(T(def, st, m.from || ''))}</div></div><div class="sim-body">${textHtml(T(def, st, m.body))}</div>` : ''}</section></div>`;
+      <section class="sim-msg">${m ? `<div class="sim-msg-h"><h2>${H(T(def, st, m.subject || ''))}</h2><div class="muted">${H(T(def, st, m.from || ''))}</div></div><div class="sim-body">${textHtml(T(def, st, m.body))}</div>${refsHtml(m)}` : ''}</section></div>`;
   }
   const JK = { msg: 'Přijato', start: 'Zahájeno', act: 'Úkon', det: 'Určení', stage: 'Fáze', end: 'Konec', warn: 'Upozornění', fb: 'Zpětná vazba', review: 'K posouzení', verdict: 'Posouzeno', teacher: 'Vyučující' };
   const JF = [['', 'Vše'], ['msg', 'Přijaté'], ['act', 'Úkony'], ['det', 'Určení'], ['review', 'Posouzení'], ['stage', 'Fáze']];
@@ -218,6 +221,7 @@
       ${hold ? ' Čas stojí a další úkony počkají, než se vyučující vyjádří.' : ' Čas běží dál – můžete pokračovat.'}</div>`;
   }
   function page(def, st, o = {}) {
+    REF = o.ref || null;
     const U = ui(def, o.area), views = U.panels.filter(p => VIEW_TYPES.includes(p.type)), vi = Math.min(o.view || 0, Math.max(0, views.length - 1)), cv = views[vi] || {};
     const prep = st.phase === 'prep', stage = (def.stages || []).find(x => x.id === st.stage);
     const groups = []; RQSim.actions(def, st).forEach(x => { let g = groups.find(g => g.name === (x.a.group || 'Akce')); if (!g) groups.push(g = { name: x.a.group || 'Akce', xs: [] }); g.xs.push(x); });
@@ -233,7 +237,7 @@
     else { const inbox = st.inbox.map((m, i) => ({ ...m, i })).reverse(), cur = o.open != null ? st.inbox[o.open] : null, msg = cur && MS(def, st)[cur.id];
       main = `<div class="sim-grid">
       <section class="sim-inbox" aria-label="Pošta"><h2>Pošta a podklady</h2><ul>${inbox.map(m => { const mm = MS(def, st)[m.id] || {}; return `<li><button type="button" data-msg="${m.i}" class="${m.i === o.open ? 'on' : ''}${m.read ? '' : ' unread'}"><span class="from">${H(T(def, st, mm.from || ''))}</span><span class="subj">${H(T(def, st, mm.subject || ''))}</span><span class="day">${H(clock(def, m.t))}</span></button></li>`; }).join('')}</ul></section>
-      <section class="sim-msg" aria-label="Zpráva">${msg ? `<div class="sim-msg-h"><div class="from">${H(T(def, st, msg.from || ''))}</div><h2>${H(T(def, st, msg.subject || ''))}</h2><div class="muted">${H(clock(def, cur.t))}</div></div><div class="sim-body">${textHtml(T(def, st, msg.body))}</div>` : '<p class="muted">Žádná zpráva.</p>'}</section>
+      <section class="sim-msg" aria-label="Zpráva">${msg ? `<div class="sim-msg-h"><div class="from">${H(T(def, st, msg.from || ''))}</div><h2>${H(T(def, st, msg.subject || ''))}</h2><div class="muted">${H(clock(def, cur.t))}</div></div><div class="sim-body">${textHtml(T(def, st, msg.body))}</div>${refsHtml(msg)}` : '<p class="muted">Žádná zpráva.</p>'}</section>
       ${acts}</div>`; }
     return `<div class="sim-play">
     <div class="sim-head"><div><div class="eyebrow">Simulace · ${H(o.moduleLabel || '')}${o.status === 'draft' ? ' · koncept' : ''}</div><h1>${H(o.title || def.title || '')}</h1>

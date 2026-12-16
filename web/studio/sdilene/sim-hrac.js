@@ -96,7 +96,7 @@
       if (vo.open == null) { for (let i = st.inbox.length - 1; i >= 0; i--) if (!(docsSep && (def.prep_messages || []).includes(st.inbox[i].id))) { vo.open = i; break; } }
       const cur = vo.open != null ? st.inbox[vo.open] : null;
       if (cur && !cur.read && (!views.length || cv.type === 'mail')) cur.read = true;
-      box.innerHTML = RQSimView.page(def, st, { ...vo, title: o.title, status: o.status, moduleLabel: o.moduleLabel, debug: o.tools ? debugBar() : '' });
+      box.innerHTML = RQSimView.page(def, st, { ...vo, title: o.title, status: o.status, moduleLabel: o.moduleLabel, ref: o.ref, debug: o.tools ? debugBar() : '' });
       RQSimView.bindView(box, vo, paint);
       box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => doAct(b.dataset.act));
       box.querySelectorAll('[data-req]').forEach(b => b.onclick = () => doAct('req:' + b.dataset.req));

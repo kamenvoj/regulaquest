@@ -36,9 +36,9 @@ with sync_playwright() as pw:
     p.select_option('[data-tpl]', label='Podat hlášení příslušnému orgánu (SÚKL)'); time.sleep(0.4)
     p.select_option('[data-tpl]', label='Zahájit bezpečnostní nápravné opatření (FSCA)'); time.sleep(0.4)
     # efekt akce FSCA: sníží rozpočet
-    fsca = p.locator('details.se-card', has_text='Zahájit bezpečnostní nápravné')
+    fsca = p.locator('details.se-card', has=p.locator('summary', has_text='Zahájit bezpečnostní nápravné'))
     fsca.locator('[data-eff-add="add"]').last.select_option('rozpocet'); time.sleep(0.3)
-    fsca = p.locator('details.se-card', has_text='Zahájit bezpečnostní nápravné')
+    fsca = p.locator('details.se-card', has=p.locator('summary', has_text='Zahájit bezpečnostní nápravné'))
     fsca.locator('[data-eff-num="rozpocet"]').fill('-40000'); fsca.locator('[data-eff-num="rozpocet"]').dispatch_event('change')
     print('akce:', p.locator('.se-card > summary b').all_inner_texts())
     p.click('.se-tabs [data-tab=ev]'); time.sleep(0.3); p.click('[data-addev]'); time.sleep(0.3)

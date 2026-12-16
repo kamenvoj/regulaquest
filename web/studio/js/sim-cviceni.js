@@ -238,7 +238,7 @@ window.RQSimEx = (function () {
     const stat = r => { const o = r.runs.find(x => !x.finished_at); return o ? `rozpracováno (den ${o.day ?? '?'})` : r.runs.length ? 'odevzdáno' : '<span class="fine">nezačal(a)</span>'; };
     el.innerHTML = `<div class="ex-rhead"><label>Termín <select class="select" data-rterm><option value="">Všechny</option>${e.terms.map(t => `<option value="${t.id}"${String(t.id) === rTerm ? ' selected' : ''}>${H(tl(t.id))} · ${H(when(t.opens_at))}</option>`).join('')}</select></label>
         <span>Účastníků <b>${rows.length}</b> · odevzdalo <b>${rows.filter(r => r.runs.some(x => x.finished_at)).length}</b> · průměr <b>${avg != null ? avg + ' %' : '—'}</b> <span class="fine">(počítá se ${e.score === 'last' ? 'poslední' : 'nejlepší'} pokus)</span></span>
-        <button class="btn" data-csv>Export CSV</button><button class="btn" data-reload>⟳</button></div>
+        <button class="btn accent" data-debrief>Promítnout rozbor skupiny</button><button class="btn" data-csv>Export CSV</button><button class="btn" data-reload>⟳</button></div>
       <table class="se-tbl ex-res"><tr><th>Student</th>${R.mode === 'team' ? '<th>Tým</th>' : ''}<th>Termín</th><th>Stav</th><th>Výsledek</th><th>Pokusy</th><th>Naposledy</th></tr>
       ${rows.map(r => { const c = counted(e, r.runs), last = r.runs[r.runs.length - 1]; return `<tr><td><b>${H(r.username)}</b>${r.guest ? ' <span class="tag">host</span>' : ''}</td>${R.mode === 'team' ? `<td>${H(r.team || '—')}</td>` : ''}<td>${H(tl(r.term_id))}</td><td>${stat(r)}</td>
         <td>${c ? `<b>${c.result.pct} %</b> <span class="fine">${H(c.result.outcome || '')}</span>` : '—'}</td>
@@ -247,12 +247,46 @@ window.RQSimEx = (function () {
       ${rl.length ? `<h3>Co dělalo potíže</h3><p class="fine">Podíl započtených pokusů, které pravidlo nesplnily – podklad pro rozbor na hodině.</p><table class="se-tbl"><tr><th>Pravidlo</th><th>Scénář</th><th>Nesplněno</th></tr>${rl.map(x => `<tr><td>${H(x.label)}</td><td class="fine">${H(x.sc)}</td><td><span class="ex-bar"><i style="width:${Math.round(100 * x.bad / x.n)}%"></i></span> ${x.bad} z ${x.n}</td></tr>`).join('')}</table>` : ''}`;
     el.querySelector('[data-rterm]').onchange = ev => { rTerm = ev.target.value; results(el, e); };
     el.querySelector('[data-reload]').onclick = () => results(el, e);
+    el.querySelector('[data-debrief]').onclick = () => debrief(e, rTerm ? +rTerm : null);
     el.querySelector('[data-csv]').onclick = () => {
       const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`, L = [['student', 'tym', 'termin', 'host', 'pokusu', 'odevzdano', 'vysledek_pct', 'hodnoceni'].join(';')];
       rows.forEach(r => { const c = counted(e, r.runs); L.push([r.username, r.team || '', tl(r.term_id), r.guest ? 'ano' : '', r.runs.length, r.runs.some(x => x.finished_at) ? 'ano' : 'ne', c ? c.result.pct : '', c ? c.result.outcome || '' : ''].map(q).join(';')); });
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = `${e.title.replace(/[^\w\-]+/g, '_')}_vysledky.csv`; a.click();
     };
     el.querySelectorAll('[data-run]').forEach(a => a.onclick = async ev => { ev.preventDefault(); runDialog(a.dataset.run); });
+  }
+  // ---------- rozbor skupiny k promítnutí (anonymně) ----------
+  async function debrief(e, term) {
+    let L; try { L = await rpc('rq_sim_exercise_debrief', { p_id: e.id, p_term: term }); } catch (x) { toast(x.message, true); return; }
+    if (!L.length) { toast('Zatím není nic odevzdaného.', true); return; }
+    // započtený pokus každého účastníka (podle nastavení cvičení)
+    const by = {}; L.forEach(r => { const k = r.who, c = by[k]; if (!c || (e.score === 'last' ? +new Date(r.finished_at) > +new Date(c.finished_at) : r.result.pct > c.result.pct)) by[k] = r; });
+    const C = Object.values(by), n = C.length, avg = Math.round(C.reduce((a, r) => a + r.result.pct, 0) / n);
+    const bins = [0, 0, 0, 0, 0]; C.forEach(r => bins[Math.min(4, Math.floor(r.result.pct / 20))]++); const mx = Math.max(...bins, 1);
+    const oc = {}; C.forEach(r => { const k = r.result.outcome || '—'; oc[k] = (oc[k] || 0) + 1; });
+    const sids = [...new Set(C.map(r => r.scenario_id))];
+    const sec = sids.map(sid => {
+      const def = DEFS?.[sid] || {}, R = C.filter(r => r.scenario_id === sid), m = R.length;
+      const rules = (def.rules || []).map(ru => { const ap = R.filter(r => (r.result.ok || []).includes(ru.id) || (r.result.bad || []).includes(ru.id)), bad = ap.filter(r => (r.result.bad || []).includes(ru.id)).length; return { ru, ap: ap.length, bad }; })
+        .filter(x => x.ap).sort((a, b) => b.bad / b.ap - a.bad / a.ap);
+      const qs = []; (def.actions || []).forEach(a => {
+        if (a.choice) qs.push({ label: a.choice.prompt || a.label, key: a.choice.var || a.id, opts: a.choice.options || [] });
+        (a.form?.fields || []).filter(f => f.type === 'select' || f.type === 'checks').forEach(f => qs.push({ label: `${a.form.title || a.label} → ${f.label}`, key: `form.${a.id}.${f.id}`, opts: f.options || [], multi: f.type === 'checks' })); });
+      const qh = qs.map(q => { const ans = R.map(r => r.vars?.[q.key]).filter(v => v != null && v !== ''), cnt = {}; ans.forEach(v => (Array.isArray(v) ? v : [v]).forEach(x => { cnt[x] = (cnt[x] || 0) + 1; }));
+        if (!ans.length) return ''; return `<div class="db-q"><h4>${H(RQSim.text(def, null, q.label))} <span>(${ans.length} z ${m} odpovědělo)</span></h4>${q.opts.map(o => `<div class="db-row"><span>${H(o.label)}</span><i style="width:${Math.round(100 * (cnt[o.id] || 0) / ans.length)}%"></i><b>${Math.round(100 * (cnt[o.id] || 0) / ans.length)} %</b></div>`).join('')}</div>`; }).join('');
+      return `<section><h2>${H(def.title || scTitle(sid))}${sids.length > 1 ? ` <span>(${m})</span>` : ''}</h2>
+        <h3>Co dělalo potíže</h3>${rules.slice(0, 8).map(x => `<div class="db-rule ${x.bad / x.ap >= .5 ? 'hard' : ''}"><div class="db-row"><span><b>${H(x.ru.label)}</b></span><i style="width:${Math.round(100 * x.bad / x.ap)}%"></i><b>${Math.round(100 * x.bad / x.ap)} % nesplnilo</b></div>
+          ${x.bad ? `<p>${H(x.ru.bad || '')}${(x.ru.refs || []).length ? ` <span class="db-ref">${H(x.ru.refs.map(r => r.replace('|', ' – ')).join(' · '))}</span>` : ''}</p>` : ''}</div>`).join('')}
+        ${qh ? `<h3>Jak se rozhodovali</h3>${qh}` : ''}</section>`; }).join('');
+    const T = term ? e.terms.find(t => t.id === term) : null;
+    const ov = document.createElement('div'); ov.className = 'db-ovl';
+    ov.innerHTML = `<div class="db"><div class="db-top"><div><div class="db-eye">Rozbor cvičení${T ? ' · ' + H(T.group || T.label || '') : ''}</div><h1>${H(e.title)}</h1></div><button class="btn" data-x>Zavřít</button></div>
+      <div class="db-kpi"><div><b>${n}</b><span>${e.mode === 'team' ? 'týmů' : 'odevzdaných'}</span></div><div><b>${avg} %</b><span>průměr</span></div>
+        <div class="db-hist">${bins.map((b, i) => `<div><i style="height:${Math.round(100 * b / mx)}%"></i><span>${i * 20}–${i === 4 ? 100 : i * 20 + 19}</span><b>${b}</b></div>`).join('')}</div>
+        <div class="db-oc">${Object.entries(oc).map(([k, v]) => `<div><b>${v}</b> ${H(k)}</div>`).join('')}</div></div>
+      ${sec}<p class="db-foot">Anonymní souhrn – bez jmen a kódů studentů. Započten ${e.score === 'last' ? 'poslední' : 'nejlepší'} pokus každého ${e.mode === 'team' ? 'týmu' : 'účastníka'}.</p></div>`;
+    document.body.appendChild(ov); const x = () => ov.remove(); ov.querySelector('[data-x]').onclick = x;
+    document.addEventListener('keydown', function k(ev) { if (ev.key === 'Escape') { x(); document.removeEventListener('keydown', k); } });
   }
   async function runDialog(id) {
     let r; try { r = await rpc('rq_sim_run_admin', { p_run: id }); } catch (x) { toast(x.message, true); return; }

@@ -41,7 +41,7 @@ window.RQSimPacks['sprava-zp'] = { label: 'Správa ZP', actions: [
 window.RQSimEditor = (function () {
   let D = null, sc = null, tab = 'base', dirty = false, onBack = null, rawErr = '';
   const MODULES = { vigilance: 'Vigilance – nežádoucí příhody', obecne: 'Obecná simulace' };
-  const TABS = [['base', 'Základ'], ['roles', 'Role a svět'], ['ui', 'Pohled studenta'], ['cases', 'Případy'], ['stages', 'Fáze'], ['ind', 'Ukazatele'], ['msg', 'Zprávy a podklady'], ['act', 'Akce'], ['ev', 'Události'], ['rule', 'Hodnocení'], ['time', 'Časová osa'], ['check', 'Kontrola'], ['pv', 'Náhled'], ['try', '▶ Vyzkoušet'], ['json', 'JSON']];
+  const TABS = [['base', 'Základ'], ['roles', 'Role a svět'], ['ui', 'Pohled studenta'], ['cases', 'Případy'], ['stages', 'Fáze'], ['ind', 'Ukazatele a náhoda'], ['msg', 'Zprávy a podklady'], ['act', 'Akce'], ['ev', 'Události'], ['rule', 'Hodnocení'], ['time', 'Časová osa'], ['check', 'Kontrola'], ['pv', 'Náhled'], ['try', '▶ Vyzkoušet'], ['json', 'JSON']];
   let WORLD = null, SIMRES = null;   // snímek katalogu (pro role a kontrolu) · výsledek zkušebních průchodů
   const withWorld = () => ({ ...D, world: WORLD });
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -59,6 +59,7 @@ window.RQSimEditor = (function () {
   const evs = () => (D.events || []).map(e => ({ id: e.id, label: e.label || e.id }));
   const msgs = () => Object.entries(D.messages || {}).map(([id, m]) => ({ id, label: m.subject || id }));
   const inds = () => (D.indicators || []).filter(i => i.var).map(i => ({ id: i.var, label: i.label || i.var }));
+  const rndNums = () => (D.randoms || []).filter(r => r.id && r.type === 'range').map(r => ({ id: 'rnd.' + r.id, label: `Náhodné číslo: ${r.label || r.id}` }));
   const spisL = mode => { const out = []; if (!mode || mode === 'student') (D.cases || []).forEach(c => (c.fields || []).forEach(f => out.push({ id: `case:${c.id}.${f.id}`, label: `Případ ${c.title || c.id} → ${f.label || f.id}` }))); ((D.ui && D.ui.panels) || []).filter(p => p.type === 'spis').forEach(p => (p.roles || []).forEach(r => (r.fields || []).filter(f => !mode || f.mode === mode).forEach(f => out.push({ id: r.role + '.' + f.id, label: `${(D.roles || []).find(x => x.id === r.role)?.label || r.role} → ${f.label || roleFields(r.role).find(x => x.id === f.id)?.label || f.id}` })))); return out; };
   const stagesL = () => (D.stages || []).map(x => ({ id: x.id, label: x.label || x.id }));
   const rolesL = () => (D.roles || []).map(r => ({ id: r.id, label: `${r.label || r.id} (${KIND[r.kind] || r.kind})` }));
@@ -97,6 +98,7 @@ window.RQSimEditor = (function () {
       if (a.choice) out.push({ id: a.choice.var || a.id, label: `${a.label} (volba)`, kind: 'choice', options: a.choice.options || [] });
       (a.form?.fields || []).forEach(f => out.push({ id: `form.${a.id}.${f.id}`, label: `${a.label} → ${f.label || f.id}`, kind: f.type || 'text', options: f.options || [] }));
     });
+    (D.randoms || []).filter(r => r.id && r.type !== 'range').forEach(r => out.push({ id: 'rnd.' + r.id, label: `Náhodná hodnota: ${r.label || r.id}`, kind: 'choice', options: (r.options || []).filter(Boolean).map(v => ({ id: v, label: v })) }));
     return out;
   }
   const opt = (list, v, empty) => (empty ? `<option value="">${H(empty)}</option>` : '') + list.map(x => `<option value="${H(x.id)}"${x.id === v ? ' selected' : ''}>${H(x.label)}</option>`).join('');
@@ -145,7 +147,7 @@ window.RQSimEditor = (function () {
     if (c.day_lte != null) return { t: 'time', op: 'lte', d: c.day_lte };
     if (c.within) return { t: 'within', a: c.within.action, f: c.within.from_flag, d: c.within.days };
     if (c.var) {
-      const isInd = inds().some(i => i.id === c.var);
+      const isInd = [...inds(), ...rndNums()].some(i => i.id === c.var);
       if ('gte' in c) return { t: 'ind', op: 'gte', v: c.var, n: c.gte };
       if ('lte' in c) return { t: 'ind', op: 'lte', v: c.var, n: c.lte };
       if ('eq' in c && isInd) return { t: 'ind', op: 'eq', v: c.var, n: c.eq };
@@ -215,7 +217,7 @@ window.RQSimEditor = (function () {
     else if (r.t === 'flag') body = `<input class="input tiny" list="seFlags" data-r="f" value="${H(r.f)}" placeholder="název příznaku" style="width:170px">` + ops([['set', 'je nastaven'], ['notset', 'není nastaven']]);
     else if (r.t === 'time') body = ops([['gte', 'den je alespoň'], ['lte', 'den je nejvýš']]) + numIn('d', r.d);
     else if (r.t === 'within') body = sel('a', acts(), r.a, '— akce —') + ' hotová do ' + numIn('d', r.d, 'dní') + ' dní od příznaku ' + `<input class="input tiny" list="seFlags" data-r="f" value="${H(r.f)}" style="width:150px">`;
-    else if (r.t === 'ind') body = sel('v', inds(), r.v, '— ukazatel —') + ops([['gte', '≥'], ['lte', '≤'], ['eq', '=']]) + numIn('n', r.n);
+    else if (r.t === 'ind') body = sel('v', [...inds(), ...rndNums()], r.v, '— ukazatel / náhodné číslo —') + ops([['gte', '≥'], ['lte', '≤'], ['eq', '=']]) + numIn('n', r.n);
     else if (r.t === 'answer') {
       const an = answers(), a = an.find(x => x.id === r.v), multi = ['in', 'has_all', 'has_any', 'not_has_any'].includes(r.op), vals = Array.isArray(r.val) ? r.val : r.val != null && r.val !== '' ? [r.val] : [];
       const opsL = a && a.kind === 'checks' ? [['has', 'obsahuje'], ['has_all', 'obsahuje vše z'], ['has_any', 'obsahuje některé z'], ['not_has_any', 'neobsahuje žádné z']]
@@ -307,12 +309,15 @@ window.RQSimEditor = (function () {
       ${rolesL().length ? `<div class="se-line"><span>Změní údaj ve světě:</span>${Object.entries(o.wset || {}).map(([k, v]) => { const [ro, f] = k.split('.'), fd = fieldOf(ro, f);
           return `<span class="se-chip">${H((D.roles || []).find(x => x.id === ro)?.label || ro)} → ${H(fd?.label || f)} = ${valInput(fd, v, `data-eff-wv="${H(k)}"`)}<button data-eff-del="wset.${H(k)}">×</button></span>`; }).join('')}
         <select class="select tiny" data-eff-wadd><option value="">+ údaj…</option>${(D.roles || []).map(r => `<optgroup label="${H(r.label || r.id)}">${roleFields(r.id).map(f => `<option value="${H(r.id + '.' + f.id)}">${H(f.label)}</option>`).join('')}</optgroup>`).join('')}</select></div>` : ''}
+      <div class="se-line"><span>Uzamkne akce (pozdě):</span>${(o.lock || []).map((a, i) => `<span class="se-chip">${H((D.actions || []).find(x => x.id === a)?.label || a)}<button data-eff-del="lock.${i}">×</button></span>`).join('')}
+        <select class="select tiny" data-eff-lock>${opt((D.actions || []).filter(a => !(o.lock || []).includes(a.id)).map(a => ({ id: a.id, label: a.label })), '', '+ akce…')}</select></div>
       ${opts.end ? `<label class="se-line"><input type="checkbox" data-eff-end${o.end ? ' checked' : ''}> ukončí simulaci (rozbor)</label>` : ''}</div>`;
   }
   function bindEff(root) {
     root.querySelectorAll('.se-eff').forEach(el => {
       const p = el.dataset.eff, o = () => { if (!get(p)) set(p, {}); return get(p); };
-      el.querySelectorAll('[data-eff-del]').forEach(b => b.onclick = () => { const [k, ...r] = b.dataset.effDel.split('.'), x = o(); if (k === 'messages') x.messages.splice(+r[0], 1); else delete x[k][r.join('.')]; touch(true); });
+      el.querySelectorAll('[data-eff-del]').forEach(b => b.onclick = () => { const [k, ...r] = b.dataset.effDel.split('.'), x = o(); if (k === 'messages' || k === 'lock') { x[k].splice(+r[0], 1); if (!x[k].length) delete x[k]; } else delete x[k][r.join('.')]; touch(true); });
+      el.querySelector('[data-eff-lock]')?.addEventListener('change', e => { if (!e.target.value) return; const x = o(); (x.lock = x.lock || []).push(e.target.value); touch(true); });
       el.querySelectorAll('[data-eff-add]').forEach(inp => {
         const k = inp.dataset.effAdd;
         if (inp.tagName === 'SELECT') inp.onchange = () => {
@@ -382,7 +387,16 @@ window.RQSimEditor = (function () {
       ${L.map((x, i) => `<tr><td><input class="input" data-k="indicators.${i}.var" value="${H(x.var)}" placeholder="např. rozpocet"></td><td><input class="input" data-k="indicators.${i}.label" value="${H(x.label)}"></td><td><input class="input" data-k="indicators.${i}.unit" value="${H(x.unit)}"></td>
         <td><input class="input" type="number" step="any" data-ty="num" data-k="indicators.${i}.start" value="${H(x.start)}"></td><td><input type="checkbox" ${x.visible === false ? '' : 'checked'} data-vis="${i}"></td>
         <td><button class="btn tiny danger" data-del="indicators.${i}">×</button></td></tr>`).join('')}</table>
-      <button class="btn" data-addind>+ Ukazatel</button>`;
+      <button class="btn" data-addind>+ Ukazatel</button>
+      <h3>Náhodné hodnoty</h3>
+      <p class="fine">Každý průchod (a ve cvičení každý pokus nebo varianta) dostane jiné hodnoty. V textech je vložíte značkou <code>{rnd.id}</code> (např. „podáno {rnd.davka} ml“), v podmínkách a hodnocení je najdete jako „Náhodná hodnota“ (výběr) nebo v řádku Ukazatel (číslo).</p>
+      <table class="se-tbl"><tr><th>id (do značky)</th><th>Popis</th><th>Druh</th><th>Hodnoty</th><th>Značka</th><th></th></tr>
+      ${(D.randoms || []).map((r, i) => `<tr><td><input class="input" data-k="randoms.${i}.id" value="${H(r.id)}" style="width:110px"></td><td><input class="input" data-k="randoms.${i}.label" value="${H(r.label)}"></td>
+        <td><select class="select" data-k="randoms.${i}.type" data-re><option value="pick"${r.type !== 'range' ? ' selected' : ''}>výběr ze seznamu</option><option value="range"${r.type === 'range' ? ' selected' : ''}>číslo v rozmezí</option></select></td>
+        <td>${r.type === 'range' ? `od <input class="input tiny" type="number" step="any" data-ty="num" data-k="randoms.${i}.min" value="${H(r.min ?? '')}" style="width:70px"> do <input class="input tiny" type="number" step="any" data-ty="num" data-k="randoms.${i}.max" value="${H(r.max ?? '')}" style="width:70px"> krok <input class="input tiny" type="number" step="any" data-ty="num" data-k="randoms.${i}.step" value="${H(r.step ?? 1)}" style="width:60px">`
+          : `<textarea class="textarea" rows="2" data-rndopts="${i}" placeholder="jedna možnost na řádek">${H((r.options || []).join('\n'))}</textarea>`}</td>
+        <td><code>{rnd.${H(r.id)}}</code></td><td><button class="btn tiny danger" data-del="randoms.${i}">×</button></td></tr>`).join('')}</table>
+      <button class="btn" data-addrnd>+ Náhodná hodnota</button>`;
   }
   function tabMsg() {
     const ms = Object.entries(D.messages || {}), prep = new Set(D.prep_messages || []), start = new Set(D.start_messages || []);
@@ -395,8 +409,10 @@ window.RQSimEditor = (function () {
         <div><label class="se-f se-bool"><input type="checkbox" data-msgflag="prep_messages" data-id="${H(id)}"${prep.has(id) ? ' checked' : ''}> Podklad (na začátku, při přípravě)</label>
           <label class="se-f se-bool"><input type="checkbox" data-msgflag="start_messages" data-id="${H(id)}"${start.has(id) ? ' checked' : ''}> Úvodní zpráva (se startem)</label>
           <button class="btn tiny danger" data-delmsg="${H(id)}">Smazat zprávu</button></div></div>
-        ${fld(`messages.${id}.body`, 'Text (odstavce oddělte prázdným řádkem, odrážky začněte „- “)', 'area', 8)}</details>`).join('')}
-      <button class="btn" data-addmsg>+ Zpráva</button><datalist id="seKinds">${(curArea()?.environment?.kinds || []).map(k => `<option value="${H(k)}">`).join('')}</datalist>`;
+        ${fld(`messages.${id}.body`, 'Text (odstavce oddělte prázdným řádkem, odrážky začněte „- “)', 'area', 8)}
+        <div class="se-line"><span>Odkazy na předpisy (student je uvidí pod zprávou):</span>${(m.refs || []).map((x, k) => `<span class="se-chip">${H(x.replace('|', ' – '))}<button data-del2="messages.${H(id)}.refs.${k}">×</button></span>`).join('')}
+          <input class="input tiny" list="seRefs" data-addmref="${H(id)}" placeholder="např. MDR|Článek 87 (Enter)" style="width:240px"></div></details>`).join('')}
+      <button class="btn" data-addmsg>+ Zpráva</button><datalist id="seRefs">${refSuggestions().map(x => `<option value="${H(x)}">`).join('')}</datalist><datalist id="seKinds">${(curArea()?.environment?.kinds || []).map(k => `<option value="${H(k)}">`).join('')}</datalist>`;
   }
   function tabAct() {
     const L = D.actions || [], groups = [...new Set(L.map(a => a.group).filter(Boolean))];
@@ -853,6 +869,9 @@ window.RQSimEditor = (function () {
     el.querySelectorAll('[data-picktypes]').forEach(box => box.querySelectorAll('input').forEach(cb => cb.onchange = () => { D.actions[+box.dataset.picktypes].pick.types = [...box.querySelectorAll('input:checked')].map(x => x.value); touch(true); }));
     el.querySelectorAll('[data-pickmode]').forEach(sl => sl.onchange = () => { const pk = D.actions[+sl.dataset.pickmode].pick; pk.correct = sl.value === 'role' ? { role: rolesL()[0]?.id || '' } : sl.value === 'rel' ? { rel: { kind: '', to: rolesL()[0]?.id || '' } } : {}; touch(true); });
     // ukazatele
+    el.querySelector('[data-addrnd]')?.addEventListener('click', () => { (D.randoms = D.randoms || []).push({ id: uid('hodnota', new Set((D.randoms || []).map(r => r.id))), label: '', type: 'pick', options: [] }); touch(true); });
+    el.querySelectorAll('[data-rndopts]').forEach(t => t.onchange = () => { D.randoms[+t.dataset.rndopts].options = t.value.split('\n').map(x => x.trim()).filter(Boolean); touch(true); });
+    el.querySelectorAll('[data-addmref]').forEach(inp => inp.onkeydown = e => { if (e.key === 'Enter' && inp.value.trim()) { e.preventDefault(); const m = D.messages[inp.dataset.addmref]; (m.refs = m.refs || []).push(inp.value.trim()); touch(true); } });
     el.querySelector('[data-addind]')?.addEventListener('click', () => { (D.indicators = D.indicators || []).push({ var: uid('ukazatel', new Set((D.indicators || []).map(i => i.var))), label: 'Nový ukazatel', unit: '', start: 0 }); touch(true); });
     el.querySelectorAll('[data-vis]').forEach(cb => cb.onchange = () => { const x = D.indicators[+cb.dataset.vis]; if (cb.checked) delete x.visible; else x.visible = false; touch(false); });
     // zprávy
