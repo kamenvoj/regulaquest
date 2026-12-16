@@ -10,7 +10,7 @@ const openedUnits=new Set();
 const openedDocuments=new Set();
 const statusName={missing:'Text nenahrán',needs_review:'Nutno ověřit',verified:'Ověřený text',draft:'Koncept',proposed:'Návrh',approved:'Schváleno',rejected:'Zamítnuto',archived:'Archivováno'};
 const statuses={missing:'warn',needs_review:'warn',verified:'good',draft:'proposed',proposed:'proposed',approved:'good',rejected:'bad',archived:'warn'};
-const relName={guidance:'Metodický výklad',references:'Výslovný odkaz',related:'Tematická souvislost',supplements:'Doplňuje',amends:'Mění / nahrazuje'};
+const relName={guidance:'Metodický výklad',references:'Výslovný odkaz',related:'Tematická souvislost',supplements:'Doplňuje',amends:'Mění / nahrazuje',harmonised:'Předpoklad shody – norma pokrývá',harmonised_partial:'Předpoklad shody – částečně'};
 const jurisdictions={eu:'Evropská unie',cz:'Česká republika',international:'Mezinárodní',other:'Nezařazeno'};
 const docTypes={regulation:'Nařízení',directive:'Směrnice',law:'Zákon',decree:'Vyhláška',guidance:'Metodický dokument',standard:'Technická norma',other:'Ostatní'};
 const noteName={explanation:'Vysvětlení',warning:'Na co si dát pozor',example:'Praktický příklad',definition:'Definice pojmu',reference:'Komentář ke zdroji',key:'Klíčová pasáž',duty:'Povinnost',deadline:'Lhůta / číslo',exception:'Výjimka / podmínka'};
@@ -671,7 +671,7 @@ function dialogDocumentMetadata(id){
  ${select('Druh dokumentu','document_type',Object.entries(docTypes),d.document_type||'other')}
  <label class="form-field"><span>Odborné tagy (oddělit čárkou)</span><textarea class="textarea" name="topics" placeholder="Např. klasifikace, software, klinické hodnocení">${esc((d.topics||[]).join(', '))}</textarea><small class="form-hint">Zvolte jednotné názvy. Tagy nepředstavují samotnou odbornou vazbu na ustanovení.</small></label>
  <div class="notice">Dokumentová skupina: ${esc(d.group_key||d.id)}. Změna typu, původu a tagů bude platit pro propojené jazykové verze. Text ani schválené vazby se nemění.</div>
- ${window.RQAreas?RQAreas.metaSection(d):''}<div class="doc-danger"><strong>Odstranění dokumentu</strong><p>Archivace dokument skryje v katalogu i ve studentské části (od příští publikace); vše zůstane a lze ho obnovit. Trvalé smazání je jen pro omyly – u dokumentu, který ještě nebyl publikován a nemá schválený obsah.</p>
+ ${window.RQAreas?RQAreas.metaSection(d):''}${window.RQNorms?RQNorms.metaSection(d):''}<div class="doc-danger"><strong>Odstranění dokumentu</strong><p>Archivace dokument skryje v katalogu i ve studentské části (od příští publikace); vše zůstane a lze ho obnovit. Trvalé smazání je jen pro omyly – u dokumentu, který ještě nebyl publikován a nemá schválený obsah.</p>
   <button class="btn tiny" type="button" id="archiveDoc">Archivovat dokument</button> <button class="btn tiny danger" type="button" id="deleteDoc">Smazat dokument trvale…</button></div>
  <div class="modal-actions"><button class="btn" type="button" id="cancelMetadata">Zrušit</button><button class="btn accent" type="submit">Uložit metadata</button></div>`;
  f.querySelector('#cancelMetadata').onclick=()=>modal.close();
@@ -679,6 +679,7 @@ function dialogDocumentMetadata(id){
   try{await rpc('rq_archive_document',{p_id:id,p_archived:true});modal.close();await refresh();setPage('home');toast('Dokument archivován.')}catch(e){toast(e.message,true)}};
  f.querySelector('#deleteDoc').onclick=()=>{modal.close();setTimeout(()=>rqDeleteDocument(id),0)};
  if(window.RQAreas)RQAreas.bindMeta(d);
+ if(window.RQNorms)RQNorms.bindMeta(d);
  f.onsubmit=e=>{e.preventDefault();const raw=Object.fromEntries(new FormData(f).entries());const topics=[...new Set(String(raw.topics||'').split(',').map(t=>t.trim()).filter(Boolean))];if(topics.length>40){toast('Maximálně 40 tagů',true);return}
  safeAct({action:'update_document_metadata',document_id:id,title:raw.title,family:raw.family,version:raw.version,publisher:raw.publisher,url:raw.url,jurisdiction:raw.jurisdiction,document_type:raw.document_type,topics,short_title:raw.short_title||'',featured:!!raw.featured,featured_sort:Number(raw.featured_sort)||100});modal.close();};
  modal.showModal();
@@ -691,7 +692,9 @@ function dialogRelation(u,preset=null,anchor=null){
   references:'Zdrojové ustanovení výslovně uvádí cílový článek, odstavec, pravidlo nebo přílohu.',
   related:'Souvislost je tematická; ve zdrojovém textu nemusí být přímý odkaz.',
   supplements:'Cílová pasáž doplňuje nebo rozvádí obsah zdrojové pasáže.',
-  amends:'Vyhrazeno pro skutečný pozměňující/nahrazující právní akt. Nepoužívat pro metodický výklad.'
+  amends:'Vyhrazeno pro skutečný pozměňující/nahrazující právní akt. Nepoužívat pro metodický výklad.',
+  harmonised:'Kapitola harmonizované normy pokrývá požadavek předpisu (podle přílohy Z normy) – zdůvodnění vlastními slovy, bez kopírování tabulky.',
+  harmonised_partial:'Kapitola normy pokrývá požadavek předpisu jen zčásti (příloha Z uvádí omezení) – v zdůvodnění uveďte, co pokryto není.'
  };
  const isExampleSource=sourceDoc?.id==='mdr-cs' && /^Článek 10 › Odstavec 3$/.test(unitPath(u.id));
  const exampleRationale='Článek 10 odst. 3 MDR stanoví povinnost výrobce provádět klinické hodnocení podle článku 61 a přílohy XIV. Cílový článek 61 rozvádí požadavky na klinické hodnocení.';

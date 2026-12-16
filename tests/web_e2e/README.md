@@ -40,3 +40,4 @@ python3 tests/web_e2e/test_sim_ochrana.py # záznam přístupů, neviditelné oz
 `test_import.py` naimportuje celé MDR (soubor `podklady/MDR_CS_20260719.html`, v gitu není) a pak upravenou kopii
 `/tmp/MDR_CS_upraveno.html` (změněný čl. 1, chybějící čl. 123) jako nové znění.
 Převod HTML v prohlížeči dává pro MDR CS i EN stejné části a texty jako původní Python import (684 částí).
+python3 tests/web_e2e/test_normy.py # normy jako výtahy: údaje o normě, osnova kapitol, vazba předpoklad shody, karta normy a souvislosti ve studentské části

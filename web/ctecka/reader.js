@@ -6,7 +6,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-const REL_NAMES = {guidance:'Metodický výklad',references:'Výslovný odkaz',related:'Tematická souvislost',supplements:'Doplňuje',amends:'Mění / nahrazuje'};
+const REL_NAMES = {guidance:'Metodický výklad',references:'Výslovný odkaz',related:'Tematická souvislost',supplements:'Doplňuje',amends:'Mění / nahrazuje',harmonised:'Předpoklad shody – norma pokrývá',harmonised_partial:'Předpoklad shody – částečně'};
 const NOTE_NAMES = {explanation:'Výklad',warning:'Na co si dát pozor',example:'Praktický příklad',definition:'Definice pojmu',reference:'Poznámka ke zdroji',key:'Klíčová pasáž',duty:'Povinnost',deadline:'Lhůta / číslo',exception:'Výjimka / podmínka'};
 const HL = ['duty','deadline','exception'];
 const ICON = k => (window.RQNotes?.ICON[k]) || '';
@@ -475,6 +475,7 @@ function crumbs(u){
   return `<div class="crumbs"><a href="#/d/${encodeURIComponent(d.id)}">${esc(docShort(d))}</a>${ancestors(u).map(a => ` › <a href="#/u/${encodeURIComponent(a.id)}">${esc(a.label)}</a>`).join('')}</div>`;
 }
 function sourceLine(d){
+  if (d && d.document_type === 'standard') return `<div class="source">Norma: ${esc((d.meta || {}).designation || d.family)} – ${esc(d.title)}${d.publisher ? ' · ' + esc(d.publisher) : ''}. Zde je jen vlastní výtah a výklad vyučujících; závazné je plné znění normy${(d.meta || {}).where ? ' (' + esc(d.meta.where) + ')' : ''}.${d.url ? ` <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">Informace o normě ↗</a>` : ''}</div>`;
   return `<div class="source">Zdroj: ${esc(d.title)}${d.version?', '+esc(versionText(d.version)):''}${d.publisher?' · '+esc(d.publisher):''}. ${d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">Oficiální znění ↗</a>`:''}<br>${esc(S.data.notice||'')}</div>`;
 }
 
@@ -484,6 +485,7 @@ function renderUnit(u){
   const status = S.draft && u.text_status !== 'verified' && !u.navigation_only ? ' <span class="chip warn">Neověřený text</span>' : '';
   let html = crumbs(u) + `<div class="title-row"><h1>${esc(u.label)}${status}${headingOf(u) ? `<span class="heading">${esc(headingOf(u))}</span>` : ''}</h1>
     ${cp ? `<a class="lang-btn" href="#/u/${encodeURIComponent(cp.unit.id)}" title="Stejné ustanovení v jazyce ${esc(LANG_NAMES[cp.doc.language]||cp.doc.language)}">${esc(cp.doc.language.toUpperCase())}</a>` : ''}</div>`;
+  if (isNorm(d)) html += `<div class="norm-banner small"><b>Shrnutí kapitoly</b> – vlastní text vyučujících, ne znění normy ${esc((d.meta || {}).designation || d.family)}.</div>`;
   html += markBox(u) + (typeof fbBtn === 'function' ? `<div class="fb-line">${fbBtn('unit', u.id, '', `${docShort(d)} · ${ancestors(u).map(a => a.label).concat(u.label).join(' › ')}`)}</div>` : '');
   const known = k => S.tagNames.has(k);
   const own = (u.tags || []).filter(known), inh = own.length ? [] : [...new Set(ancestors(u).flatMap(a => a.tags || []))].filter(known);
@@ -630,6 +632,24 @@ function pager(u){
   return `<div class="pager">${i>0?link(seq[i-1],'prev','← Předchozí'):'<span></span>'}${i<seq.length-1?link(seq[i+1],'next','Další →'):'<span></span>'}</div>`;
 }
 
+/* Technická norma: v aplikaci je jen vlastní výtah (shrnutí kapitol a výklad), ne znění normy. */
+const NORM_ST = { valid: 'platná', replaced: 'nahrazená – přechodné období', withdrawn: 'zrušená', draft: 'návrh / připravovaná' };
+const isNorm = d => d && d.document_type === 'standard';
+function normBanner(d){
+  if (!isNorm(d)) return '';
+  const m = d.meta || {};
+  return `<div class="norm-banner"><b>Výtah z normy</b> – vlastní shrnutí a výklad vyučujících, nejde o text normy. Plné znění: ${esc(m.where || 'licencovaný přístup k normám (např. ČSN online)')}${d.url ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">odkaz</a>` : ''}.</div>`;
+}
+function normCard(d){
+  if (!isNorm(d)) return '';
+  const m = d.meta || {}, para = t => esc(t || '').split(/\n{2,}/).map(x => `<p>${x.replace(/\n/g, '<br>')}</p>`).join('');
+  return `${normBanner(d)}<div class="norm-card">
+    <dl>${m.designation ? `<dt>Označení</dt><dd>${esc(m.designation)}</dd>` : ''}${m.csn ? `<dt>České vydání</dt><dd>${esc(m.csn)}</dd>` : ''}
+      <dt>Stav</dt><dd>${esc(NORM_ST[m.status || 'valid'] || m.status)}${m.replaced_by ? ` · ${esc(m.replaced_by)}` : ''}</dd>
+      ${(m.harmonised || []).length ? `<dt>Harmonizace</dt><dd>${m.harmonised.map(h => `<div><b>${esc(h.act)}</b>${h.ref ? ' · ' + esc(h.ref) : ''}${h.since ? ' · od ' + esc(fmtDate(h.since)) : ''}${h.note ? ' · ' + esc(h.note) : ''}</div>`).join('')}</dd>` : ''}</dl>
+    ${m.scope ? `<h2>O čem norma je</h2>${para(m.scope)}` : ''}${m.contents ? `<h2>Co v ní najdete</h2>${para(m.contents)}` : ''}
+    ${m.practice ? `<h2>V praxi – jak zkoušet, co dělat, jak prokázat</h2>${para(m.practice)}` : ''}${m.pitfalls ? `<h2>Na co si dát pozor</h2>${para(m.pitfalls)}` : ''}</div>`;
+}
 function renderDoc(d){
   if (!d){ renderHome(); return; }
   const units = S.data.units.filter(u => u.document_id === d.id && !u.navigation_only);
@@ -642,6 +662,7 @@ function renderDoc(d){
     <div class="facts">${upd ? `<span class="fact">Aktualizováno ${esc(fmtDate(upd))}</span>` : ''}<span class="fact">${units.length} ověřených částí${S.draft?' (v náhledu i neověřené)':''}</span>${withNotes.length ? `<span class="fact">${withNotes.length} částí s výkladem</span>` : ''}</div>
     ${areasOf(d.group_key || d.id).length ? `<div class="area-tags">${areasOf(d.group_key || d.id).map(x => `<span class="atag ${x.role}" title="${esc(x.note || '')}">${esc((S.data.areas || []).find(a => a.key === x.area_key)?.name || x.area_key)} · ${esc(ROLE_ONE[x.role])}${x.note ? ` – ${esc(x.note)}` : ''}</span>`).join('')}</div>` : ''}
     ${pu && pu.document_id === d.id ? `<p><a class="btn acc" href="#/u/${encodeURIComponent(pu.id)}">Pokračovat: ${esc(pu.label)}</a></p>` : ''}
+    ${normCard(d)}
     <div class="note">Vyberte část v osnově vlevo nebo použijte hledání nahoře.</div>
     ${withNotes.length ? `<div class="subparts"><h2>Části s odborným výkladem</h2><ul class="list-plain">${withNotes.slice(0, 40).map(u => `<li><a href="#/u/${encodeURIComponent(u.id)}">${esc(u.label)}${headingOf(u)?' – '+esc(trim(headingOf(u),60)):''}<small>${esc(ancestors(u).map(a=>a.label).join(' › '))}</small></a></li>`).join('')}</ul></div>` : ''}
     ${(d.topics||[]).length ? `<div class="subparts"><h2>Témata</h2><div class="chips">${d.topics.map(t => `<span class="topic">${esc(t)}</span>`).join('')}</div></div>` : ''}
@@ -912,7 +933,9 @@ function renderContext(){
   const here = S.docs.get(u.document_id)?.document_type;
   const guidance = rels.filter(r => here !== 'guidance' && typeOf(other(r)?.id) === 'guidance');
   const legalBasis = rels.filter(r => here === 'guidance' && typeOf(other(r)?.id) !== 'guidance');
-  const related = rels.filter(r => !guidance.includes(r) && !legalBasis.includes(r));
+  const norms = rels.filter(r => here !== 'standard' && typeOf(other(r)?.id) === 'standard');
+  const normReq = rels.filter(r => here === 'standard' && typeOf(other(r)?.id) !== 'standard');
+  const related = rels.filter(r => !guidance.includes(r) && !legalBasis.includes(r) && !norms.includes(r) && !normReq.includes(r));
   const childInfo = descendantsWithText(u.id).concat(kids(u.id).filter(hasText)).filter((x,i,a)=>a.indexOf(x)===i)
     .map(c => ({c, n:(S.notes.get(c.id)||[]).filter(n => !HL.includes(n.kind)).length, r:(S.rels.get(c.id)||[]).length})).filter(x => x.n || x.r);
   const section = (title, items, fn) => items.length ? `<div class="ctx-section"><h3>${title} <span class="count">${items.length}</span></h3>${items.map(fn).join('')}</div>` : '';
@@ -931,6 +954,8 @@ function renderContext(){
     section('Výklad', explain, noteCard) +
     section('Metodika (výklad MDCG)', guidance, relCard) +
     section('Vykládané ustanovení předpisu', legalBasis, relCard) +
+    section('Harmonizované normy (výtah)', norms, relCard) +
+    section('Požadavky předpisů, které kapitola pokrývá', normReq, relCard) +
     section('Související ustanovení', related, relCard) +
     section('Příklady', examples, noteCard) +
     section('Klíčové pasáže', keys, noteCard) +

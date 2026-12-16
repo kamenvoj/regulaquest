@@ -1,5 +1,15 @@
 # Změny
 
+## 0.53.0 – 2026-12-16 · Technické normy jako výtahy
+- Dokument druhu **Technická norma** má v dialogu Upravit údaje sekci **Údaje o normě**: označení, české vydání,
+  stav, harmonizace k předpisům (předpis, prováděcí rozhodnutí, od kdy), kde ji najít, a vlastními slovy: o čem je,
+  co v ní najdete, praxe (jak zkoušet, co dělat, jak prokázat), na co si dát pozor. Rychlé založení **osnovy kapitol**
+  (číslo a krátký název, vnoření podle čísla). Text normy se do aplikace nevkládá – kapitoly obsahují vlastní shrnutí.
+- Nové typy vazeb **Předpoklad shody – norma pokrývá / – částečně** (zpracování přílohy Z vlastními slovy).
+- Studentská část: karta normy s upozorněním „výtah, ne text normy“, u kapitol „Shrnutí kapitoly“; v souvislostech
+  u předpisu sekce **Harmonizované normy (výtah)**, u kapitoly normy **Požadavky předpisů, které kapitola pokrývá**.
+- Migrace 41_normy.sql.
+
 ## 0.52.0 – 2026-12-16 · Ochrana scénářů
 - **Záznam přístupů**: kdo si kdy který scénář načetl (nejvýš jednou za 10 minut na účet a scénář).
 - **Neviditelné označení kopie**: texty scénáře (odstavce úvodu a zpráv, vysvětlení pravidel) dostává každý účet

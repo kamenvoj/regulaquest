@@ -950,6 +950,20 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(self.sql("select definition->>'intro' from sim_scenarios where id = %s", sid)[0][0], 'Úvod')   # uložený scénář beze změny
         self.as_user(STUDENT); self.fails('', 'rq_sim_trace', code)
 
+    def test_norms(self):
+        self.setup_doc(); self.as_user(OWNER)
+        self.call('rq_new_document', {'id': 'iso14971-cs', 'title': 'Řízení rizik', 'family': 'ISO 14971', 'language': 'cs', 'group_key': 'iso14971', 'document_type': 'standard', 'jurisdiction': 'international'})
+        self.con.execute("select rq_update_document('iso14971-cs', %s::jsonb)", (json.dumps({'meta': {'designation': 'EN ISO 14971:2019', 'harmonised': [{'act': 'MDR', 'ref': '(EU) 2022/757'}]}}),))
+        u = self.call('rq_new_unit', {'document_id': 'iso14971-cs', 'kind': 'section', 'label': '4.1', 'heading': 'Proces řízení rizik'})
+        rid = self.con.execute("select rq_new_relation(%s, 'mdr-cs-rule-11', 'harmonised', 'Pokrývá (vlastními slovy).')", (u,)).fetchone()[0]
+        self.assertEqual(self.sql("select relation_type from relations where id = %s", rid)[0][0], 'harmonised')
+        with self.assertRaises(psycopg.Error): self.con.execute("select rq_new_relation(%s, 'mdr-cs-rule-12', 'nesmysl', 'x')", (u,))
+        self.as_user(OWNER)
+        d = [x for x in self.call('rq_studio_state')['documents'] if x['id'] == 'iso14971-cs'][0]
+        self.assertEqual(d['meta']['designation'], 'EN ISO 14971:2019')
+        self.con.execute("select rq_update_document('iso14971-cs', %s::jsonb)", (json.dumps({'title': 'Řízení rizik ZP'}),))   # bez meta se údaje o normě nemažou
+        self.assertEqual(self.sql("select meta->>'designation' from documents where id = 'iso14971-cs'")[0][0], 'EN ISO 14971:2019')
+
     def test_simulations(self):
         self.as_user(ADMIN)
         adm = self.call('rq_sim_admin')

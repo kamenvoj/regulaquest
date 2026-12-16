@@ -609,3 +609,10 @@ a.top-btn{text-decoration:none;display:inline-flex;align-items:center}
 .appnav .navb[data-space="sim"]{display:none}
 .space-sim .appnav .navb[data-space="sim"]{display:flex}
 .space-sim .appnav .navb[data-nav]:not([data-space]){display:none}
+/* technické normy – výtahy */
+.norm-banner{background:#fff7e6;border:1px solid #f0d49a;border-radius:10px;padding:9px 13px;margin:10px 0;font-size:14px;line-height:1.5}
+.norm-banner.small{font-size:13px;padding:6px 11px}
+.norm-card{background:#fff;border:1px solid #dfe7e6;border-radius:12px;padding:12px 18px;margin:10px 0}
+.norm-card dl{display:grid;grid-template-columns:140px 1fr;gap:4px 14px;margin:4px 0 8px}
+.norm-card dt{font-weight:700;color:#47636b}.norm-card dd{margin:0}
+.norm-card h2{font-size:17px;margin:14px 0 4px}
